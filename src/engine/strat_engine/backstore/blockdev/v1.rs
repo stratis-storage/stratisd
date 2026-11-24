@@ -11,8 +11,8 @@ use std::{
     path::Path,
 };
 
-use chrono::{DateTime, Utc};
 use serde_json::Value;
+use time::UtcDateTime;
 
 use devicemapper::{Device, Sectors};
 
@@ -498,7 +498,7 @@ impl InternalBlockDev for StratBlockDev {
         }
     }
 
-    fn load_state(&self) -> StratisResult<Option<(Vec<u8>, &DateTime<Utc>)>> {
+    fn load_state(&self) -> StratisResult<Option<(Vec<u8>, &UtcDateTime)>> {
         let mut f = OpenOptions::new()
             .read(true)
             .open(self.underlying_device.metadata_path())?;
@@ -511,7 +511,7 @@ impl InternalBlockDev for StratBlockDev {
         }
     }
 
-    fn save_state(&mut self, time: &DateTime<Utc>, metadata: &[u8]) -> StratisResult<()> {
+    fn save_state(&mut self, time: &UtcDateTime, metadata: &[u8]) -> StratisResult<()> {
         let mut f = OpenOptions::new()
             .read(true)
             .write(true)
@@ -603,7 +603,7 @@ impl BlockDev for StratBlockDev {
         self.hardware_info.as_deref()
     }
 
-    fn initialization_time(&self) -> DateTime<Utc> {
+    fn initialization_time(&self) -> UtcDateTime {
         self.bda.initialization_time()
     }
 

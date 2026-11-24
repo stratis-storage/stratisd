@@ -4,12 +4,11 @@
 
 use std::sync::Arc;
 
-use chrono::SecondsFormat;
 use tokio::task::block_in_place;
 
 use crate::{
     engine::{Engine, EngineAction, Name, PoolIdentifier},
-    jsonrpc::interface::FsListType,
+    jsonrpc::interface::{FsListType, Timestamp},
     stratis::{StratisError, StratisResult},
 };
 
@@ -48,8 +47,7 @@ pub async fn filesystem_list(engine: Arc<dyn Engine>) -> FsListType {
                 acc.0.push(name.to_string());
                 acc.1.push(fs_name.to_string());
                 acc.2.push(fs.used().ok().map(|u| *u));
-                acc.3
-                    .push(fs.created().to_rfc3339_opts(SecondsFormat::Secs, true));
+                acc.3.push(Timestamp(fs.created()));
                 acc.4.push(fs.devnode());
                 acc.5.push(uuid);
             }

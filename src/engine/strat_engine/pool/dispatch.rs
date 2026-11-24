@@ -501,7 +501,7 @@ impl Pool for AnyPool {
         }
     }
 
-    fn last_reencrypt(&self) -> Option<chrono::DateTime<chrono::Utc>> {
+    fn last_reencrypt(&self) -> Option<time::UtcDateTime> {
         match self {
             AnyPool::V1(p) => p.last_reencrypt(),
             AnyPool::V2(p) => p.last_reencrypt(),

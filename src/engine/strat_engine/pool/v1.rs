@@ -10,9 +10,9 @@ use std::{
     vec::Vec,
 };
 
-use chrono::{DateTime, Utc};
 use either::Either;
 use serde_json::{Map, Value};
+use time::UtcDateTime;
 
 use devicemapper::{Bytes, DmNameBuf, Sectors};
 use stratisd_proc_macros::strat_pool_impl_gen;
@@ -175,7 +175,7 @@ pub struct StratPool {
     thin_pool: ThinPool<Backstore>,
     action_avail: ActionAvailability,
     metadata_size: Sectors,
-    last_reencrypt: Option<DateTime<Utc>>,
+    last_reencrypt: Option<UtcDateTime>,
 }
 
 #[strat_pool_impl_gen]
@@ -269,7 +269,7 @@ impl StratPool {
         uuid: PoolUuid,
         datadevs: Vec<StratBlockDev>,
         cachedevs: Vec<StratBlockDev>,
-        timestamp: DateTime<Utc>,
+        timestamp: UtcDateTime,
         metadata: &PoolSave,
         paths_to_wipe: Option<Vec<Either<PathBuf, PathBuf>>>,
         encryption_info: Option<PoolEncryptionInfo>,
@@ -1426,7 +1426,7 @@ impl Pool for StratPool {
         name: &Name,
         pool_uuid: PoolUuid,
     ) -> StratisResult<ReencryptedDevice> {
-        self.last_reencrypt = Some(Utc::now());
+        self.last_reencrypt = Some(UtcDateTime::now());
         self.write_metadata(name)?;
         Ok(ReencryptedDevice(pool_uuid))
     }
@@ -1506,7 +1506,7 @@ impl Pool for StratPool {
         Ok(false)
     }
 
-    fn last_reencrypt(&self) -> Option<DateTime<Utc>> {
+    fn last_reencrypt(&self) -> Option<UtcDateTime> {
         self.last_reencrypt
     }
 }

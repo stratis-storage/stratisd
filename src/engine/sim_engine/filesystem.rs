@@ -4,8 +4,8 @@
 
 use std::path::PathBuf;
 
-use chrono::{DateTime, Utc};
 use serde_json::{Map, Value};
+use time::UtcDateTime;
 
 use devicemapper::{Bytes, Sectors};
 
@@ -34,7 +34,7 @@ pub struct FilesystemSave {
 #[derive(Debug)]
 pub struct SimFilesystem {
     rand: u32,
-    created: DateTime<Utc>,
+    created: UtcDateTime,
     size: Sectors,
     size_limit: Option<Sectors>,
     origin: Option<FilesystemUuid>,
@@ -56,7 +56,7 @@ impl SimFilesystem {
         }
         Ok(SimFilesystem {
             rand: rand::random::<u32>(),
-            created: Utc::now(),
+            created: UtcDateTime::now(),
             size,
             size_limit,
             origin,
@@ -98,7 +98,7 @@ impl SimFilesystem {
             name: name.to_owned(),
             uuid,
             size: self.size,
-            created: self.created.timestamp() as u64,
+            created: self.created.unix_timestamp() as u64,
             fs_size_limit: self.size_limit,
             origin: self.origin,
             merge: self.merge_scheduled,
@@ -127,7 +127,7 @@ impl Filesystem for SimFilesystem {
             .collect()
     }
 
-    fn created(&self) -> DateTime<Utc> {
+    fn created(&self) -> UtcDateTime {
         self.created
     }
 

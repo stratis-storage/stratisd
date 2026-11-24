@@ -9,9 +9,9 @@ use std::{
 };
 
 use byteorder::{ByteOrder, LittleEndian};
-use chrono::{DateTime, Utc};
 use crc::{Crc, CRC_32_ISCSI};
 use serde_json::Value;
+use time::UtcDateTime;
 
 use devicemapper::{Sectors, IEC, SECTOR_SIZE};
 
@@ -136,7 +136,7 @@ pub struct StaticHeader {
     pub mda_size: MDASize,
     pub reserved_size: ReservedSize,
     pub flags: u64,
-    pub initialization_time: DateTime<Utc>,
+    pub initialization_time: UtcDateTime,
 }
 
 impl StaticHeader {
@@ -145,7 +145,7 @@ impl StaticHeader {
         identifiers: StratisIdentifiers,
         mda_data_size: MDADataSize,
         blkdev_size: BlockdevSize,
-        initialization_time: DateTime<Utc>,
+        initialization_time: UtcDateTime,
     ) -> StaticHeader {
         StaticHeader {
             blkdev_size,
@@ -154,8 +154,9 @@ impl StaticHeader {
             mda_size: mda_data_size.region_size().mda_size(),
             reserved_size: ReservedSize::new(RESERVED_SECTORS),
             flags: 0,
-            initialization_time: DateTime::from_timestamp(initialization_time.timestamp(), 0)
-                .expect("DateTime::timestamp() always returns valid seconds value"),
+            initialization_time: initialization_time
+                .replace_nanosecond(0)
+                .expect("Truncating a valid timestamp to whole seconds cannot fail"),
         }
     }
 
@@ -502,7 +503,7 @@ impl StaticHeader {
         LittleEndian::write_u64(&mut buf[104..112], *self.reserved_size.sectors());
         LittleEndian::write_u64(
             &mut buf[120..128],
-            self.initialization_time.timestamp() as u64,
+            self.initialization_time.unix_timestamp() as u64,
         );
 
         let hdr_crc = CASTAGNOLI.checksum(&buf[4..bytes!(static_header_size::SIGBLOCK_SECTORS)]);
@@ -570,14 +571,11 @@ pub mod tests {
 
     use proptest::{option, prelude::BoxedStrategy, strategy::Strategy};
 
-    use chrono::Utc;
+    use time::Duration;
 
     use devicemapper::{Bytes, Sectors, IEC};
 
-    use crate::engine::{
-        shared::now_to_timestamp,
-        strat_engine::metadata::sizes::{static_header_size, MDADataSize},
-    };
+    use crate::engine::strat_engine::metadata::sizes::{static_header_size, MDADataSize};
 
     use super::*;
 
@@ -624,7 +622,7 @@ pub mod tests {
             StratisIdentifiers::new(pool_uuid, dev_uuid),
             mda_data_size,
             BlockdevSize::new(blkdev_size),
-            Utc::now(),
+            UtcDateTime::now(),
         )
     }
 
@@ -740,14 +738,13 @@ pub mod tests {
     fn test_rewrite_older_sigblock() {
         let sh = random_static_header(10000, 4);
 
-        let ts = now_to_timestamp();
+        let ts = sh.initialization_time;
         let sh_older = StaticHeader {
             initialization_time: ts,
             ..sh
         };
         let sh_newer = StaticHeader {
-            initialization_time: DateTime::from_timestamp(ts.timestamp() + 1, 0)
-                .expect("DateTime::timestamp() always returns valid seconds value"),
+            initialization_time: ts + Duration::seconds(1),
             ..sh
         };
         assert_ne!(sh_older, sh_newer);

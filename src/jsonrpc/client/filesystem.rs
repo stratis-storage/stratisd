@@ -28,13 +28,14 @@ pub fn filesystem_list() -> StratisResult<()> {
                 .unwrap_or_else(|| "FAILURE".to_string())
         })
         .collect();
+    let created_formatted: Vec<_> = created.into_iter().map(|t| t.to_string()).collect();
     let devices_formatted: Vec<_> = paths.into_iter().map(|p| p.display().to_string()).collect();
     let uuids_formatted: Vec<_> = uuids.into_iter().map(|u| u.to_string()).collect();
     print_table!(
         "Pool Name", pool_names, "<";
         "Name", fs_names, "<";
         "Used", used_formatted, "<";
-        "Created", created, "<";
+        "Created", created_formatted, "<";
         "Device", devices_formatted, "<";
         "UUID", uuids_formatted, "<"
     );

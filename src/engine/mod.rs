@@ -7,7 +7,7 @@ pub use self::strat_engine::{pool_inspection, ProcessedPathInfos, StratPool};
 
 pub use self::{
     engine::{BlockDev, Engine, Filesystem, KeyActions, Pool, Report},
-    shared::{total_allocated, total_used},
+    shared::{format_timestamp, total_allocated, total_used},
     sim_engine::SimEngine,
     strat_engine::{
         create_process_keyring, get_dm, get_dm_init, integrity_meta_space, register_clevis_token,

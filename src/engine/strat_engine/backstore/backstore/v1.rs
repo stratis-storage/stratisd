@@ -6,9 +6,9 @@
 
 use std::{cmp, fs, path::PathBuf};
 
-use chrono::{DateTime, Utc};
 use serde_json::Value;
 use tempfile::TempDir;
+use time::UtcDateTime;
 
 use devicemapper::{CacheDev, Device, DmDevice, LinearDev, Sectors};
 
@@ -192,7 +192,7 @@ impl Backstore {
         backstore_save: &BackstoreSave,
         datadevs: Vec<StratBlockDev>,
         cachedevs: Vec<StratBlockDev>,
-        last_update_time: DateTime<Utc>,
+        last_update_time: UtcDateTime,
     ) -> StratisResult<Backstore> {
         let block_mgr = BlockDevMgr::new(datadevs, Some(last_update_time));
         let data_tier = DataTier::setup(block_mgr, &backstore_save.data_tier)?;

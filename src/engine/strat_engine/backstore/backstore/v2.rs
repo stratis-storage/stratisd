@@ -10,10 +10,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chrono::{DateTime, Utc};
 use either::Either;
 use serde_json::Value;
 use tempfile::TempDir;
+use time::UtcDateTime;
 
 use devicemapper::{
     CacheDev, CacheDevTargetTable, CacheTargetParams, DevId, Device, DmDevice, DmOptions,
@@ -568,7 +568,7 @@ impl Backstore {
         pool_save: &PoolSave,
         datadevs: Vec<StratBlockDev>,
         cachedevs: Vec<StratBlockDev>,
-        last_update_time: DateTime<Utc>,
+        last_update_time: UtcDateTime,
         token_slot: TokenUnlockMethod,
         passphrase: Option<SizedKeyMemory>,
     ) -> StratisResult<Backstore> {

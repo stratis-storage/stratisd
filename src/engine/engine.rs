@@ -11,9 +11,9 @@ use std::{
 };
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use either::Either;
 use serde_json::Value;
+use time::UtcDateTime;
 
 use devicemapper::{Bytes, Sectors};
 
@@ -85,7 +85,7 @@ pub trait Filesystem: Debug {
     fn devnode(&self) -> PathBuf;
 
     /// When the filesystem was created.
-    fn created(&self) -> DateTime<Utc>;
+    fn created(&self) -> UtcDateTime;
 
     /// path to mount the filesystem by
     fn path_to_mount_filesystem(&self, pool_name: &str, fs_name: &str) -> PathBuf;
@@ -120,7 +120,7 @@ pub trait BlockDev: Debug {
 
     /// The time that this blockdev was initialized by Stratis, rounded down
     /// to the nearest second.
-    fn initialization_time(&self) -> DateTime<Utc>;
+    fn initialization_time(&self) -> UtcDateTime;
 
     /// The total size of the device, including space not usable for data.
     fn size(&self) -> Sectors;
@@ -502,7 +502,7 @@ pub trait Pool: Debug + Send + Sync {
     fn load_volume_key(&mut self, uuid: PoolUuid) -> StratisResult<bool>;
 
     /// Get the timestamp of the last online reencryption operation.
-    fn last_reencrypt(&self) -> Option<DateTime<Utc>>;
+    fn last_reencrypt(&self) -> Option<UtcDateTime>;
 }
 
 pub type HandleEvents<P> = (

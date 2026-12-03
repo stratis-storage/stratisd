@@ -41,7 +41,36 @@ jobs:
       preserve_project: true
       targets:
           - fedora-all
-          - fedora-eln
+
+    - job: copr_build
+      identifier: pre-release-fedora
+      trigger: pull_request
+      manual_trigger: true
+      targets:
+          - fedora-all-x86_64
+          - fedora-all-aarch64
+          - fedora-all-ppc64le
+          - fedora-all-s390x
+
+    - job: copr_build
+      identifier: pre-release-eln
+      trigger: pull_request
+      manual_trigger: true
+      targets:
+          - fedora-eln-x86_64
+          - fedora-eln-aarch64
+          - fedora-eln-ppc64le
+          - fedora-eln-s390x
+
+    - job: copr_build
+      identifier: pre-release-centos
+      trigger: pull_request
+      manual_trigger: true
+      targets:
+          - centos-stream-10-x86_64
+          - centos-stream-10-aarch64
+          - centos-stream-10-ppc64le
+          - centos-stream-10-s390x
 
     - job: tests
       identifier: local

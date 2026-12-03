@@ -1,3 +1,44 @@
+stratisd 3.10.0
+===============
+Recommended development platform for Python development: Fedora 44
+
+- Restart 3.10.0:
+  https://github.com/stratis-storage/stratisd/pull/4129
+
+- Add size limits to FsCreate and JSON_RPC wire:
+  https://github.com/stratis-storage/stratisd/pull/4141
+  https://github.com/stratis-storage/stratisd/pull/4137
+  https://github.com/stratis-storage/stratisd/pull/4065
+
+- Set LTO=thin for debug and release profile:
+  https://github.com/stratis-storage/stratisd/pull/4128
+
+- Require procfs dependency without default features enabled:
+  https://github.com/stratis-storage/stratisd/pull/4136
+
+- Require indexmap dependency only for extras feature:
+  https://github.com/stratis-storage/stratisd/pull/4133
+
+- Increase log dependency lower bound to 0.4.21:
+  https://github.com/stratis-storage/stratisd/pull/4140
+
+- Increase env_logger dependency lower bound to 0.11.3:
+  https://github.com/stratis-storage/stratisd/pull/4135
+
+- Increase pin-project-lite actual version to 0.2.19:
+  https://github.com/stratis-storage/stratisd/pull/4147
+
+- Increase rustix dependency actual version to 1.1.6:
+  https://github.com/stratis-storage/stratisd/pull/4134
+
+- Tidies and Maintenance:
+  https://github.com/stratis-storage/stratisd/pull/4145
+  https://github.com/stratis-storage/stratisd/pull/4142
+  https://github.com/stratis-storage/stratisd/pull/4138
+  https://github.com/stratis-storage/stratisd/pull/4132
+  https://github.com/stratis-storage/stratisd/pull/4130
+
+
 stratisd 3.9.4
 ===============
 Recommended development platform for Python development: Fedora 44

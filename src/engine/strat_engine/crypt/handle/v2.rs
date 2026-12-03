@@ -5,7 +5,6 @@
 use std::{
     fmt::Debug,
     fs::File,
-    io::Write,
     iter::once,
     path::{Path, PathBuf},
 };
@@ -64,8 +63,6 @@ use crate::{
     },
     stratis::{StratisError, StratisResult},
 };
-
-const REQUIRED_CRYPT_INIT_WRITE_SIZE: usize = 4096;
 
 /// Load crypt device metadata.
 pub fn load_crypt_metadata(
@@ -729,15 +726,6 @@ impl CryptHandle {
         unencrypted_path: &Path,
         encryption_info: &InputEncryptionInfo,
     ) -> StratisResult<(u32, (u32, SizedKeyMemory))> {
-        let mut tmp_file = tempfile::NamedTempFile::new()?;
-        tmp_file
-            .as_file_mut()
-            .write_all(&[0; REQUIRED_CRYPT_INIT_WRITE_SIZE])?;
-
-        let mut device = CryptInit::init(Path::new(&tmp_file.path()))?;
-        let data_offset = DEFAULT_CRYPT_DATA_OFFSET_V2;
-        device.set_data_offset(*data_offset)?;
-
         let min_sector = thinpool.min_logical_sector_size()?;
         let sector_size = match min_sector {
             Some(min) => convert_int!(*min, u128, u32)?,
@@ -746,6 +734,18 @@ impl CryptHandle {
                 convert_int!(*sector_size, u128, u32)?
             }
         };
+
+        let data_offset = DEFAULT_CRYPT_DATA_OFFSET_V2;
+        let tmp_file = tempfile::NamedTempFile::new()?;
+        tmp_file.as_file().set_len(convert_int!(
+            *data_offset.bytes() + u128::from(sector_size),
+            u128,
+            u64
+        )?)?;
+
+        let mut device = CryptInit::init(Path::new(&tmp_file.path()))?;
+        device.set_data_offset(*data_offset)?;
+
         let params = CryptParamsLuks2 {
             data_alignment: 0,
             data_device: None,

@@ -53,6 +53,10 @@ execute:
       how: shell
       script:
         - ln -s /usr/bin/stratisd-tools /usr/local/bin/stratis-legacy-pool
+    - name: Check that systemd configuration is passable
+      how: shell
+      script:
+        - make -f Makefile systemd-lint
   discover+:
     filter: "tag:python"
 

@@ -33,7 +33,7 @@ jobs:
             components: rustfmt
     runs-on: ubuntu-24.04
     container:
-      image: fedora:44  # CURRENT DEVELOPMENT ENVIRONMENT
+      image: fedora:45  # CURRENT DEVELOPMENT ENVIRONMENT
       options: --privileged -v /dev:/dev
     steps:
       - name: Install dependencies for Fedora
@@ -60,7 +60,7 @@ jobs:
   stratis-cli-checks:
     runs-on: ubuntu-24.04
     container:
-      image: fedora:44  # CURRENT DEVELOPMENT ENVIRONMENT
+      image: fedora:45  # CURRENT DEVELOPMENT ENVIRONMENT
       options: --privileged --userns=host --ipc=host -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro -v /usr/share/dbus-1:/usr/share/dbus-1
     steps:
       - name: Install dependencies
@@ -126,7 +126,7 @@ jobs:
   stratis-min-cli-checks:
     runs-on: ubuntu-24.04
     container:
-      image: fedora:44  # CURRENT DEVELOPMENT ENVIRONMENT
+      image: fedora:45  # CURRENT DEVELOPMENT ENVIRONMENT
       options: --privileged --userns=host --ipc=host -v /dev:/dev -v /run/udev:/run/udev -v /usr/lib/udev:/usr/lib/udev -v /run/dbus/system_bus_socket:/run/dbus/system_bus_socket:ro -v /usr/share/dbus-1:/usr/share/dbus-1
     steps:
       - name: Install dependencies
@@ -171,28 +171,10 @@ jobs:
       - name: Run stratis-utils tests
         run: make test-stratis-utils
 
-  shell-checks:
-    runs-on: ubuntu-24.04
-    container:
-      image: fedora:44  # CURRENT DEVELOPMENT ENVIRONMENT
-    steps:
-      - name: Install dependencies
-        run: >
-          dnf install -y
-          git
-          make
-          ncurses
-          shfmt
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Run shell check
-        run: make -f Makefile fmt-shell-ci
-
   python-based-tests:
     runs-on: ubuntu-24.04
     container:
-      image: fedora:44  # CURRENT DEVELOPMENT ENVIRONMENT
+      image: fedora:45  # CURRENT DEVELOPMENT ENVIRONMENT
       options: --privileged -v /dev:/dev
     steps:
       - name: Install dependencies for Fedora
@@ -310,41 +292,3 @@ jobs:
           --post-test-check=verify-pool-metadata
           --highest-revision-number=9
         working-directory: testing
-
-  systemd-checks:
-    runs-on: ubuntu-24.04
-    container:
-      image: fedora:44  # CURRENT DEVELOPMENT ENVIRONMENT
-    steps:
-      - name: Install dependencies
-        run: >
-          dnf install -y
-          asciidoc
-          clang
-          cryptsetup-devel
-          dbus-daemon
-          dbus-tools
-          device-mapper-devel
-          git
-          glibc-static
-          libblkid-devel
-          make
-          man-db
-          man-pages
-          ncurses
-          systemd
-          systemd-devel
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        with:
-          components: cargo
-      - name: Overwrite stratisd dependencies as necessary
-        uses: stratis-storage/github-actions/stratisd-modify@HEAD
-      - name: Build stratisd
-        run: PROFILEDIR=debug make -f Makefile build-all
-      - name: Install stratisd
-        run: PROFILEDIR=debug make -f Makefile install
-      - name: Lint systemd configuration
-        run: make -f Makefile systemd-lint

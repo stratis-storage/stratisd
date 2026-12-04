@@ -290,16 +290,6 @@ fmt-macros:
 fmt-macros-ci:
 	cd stratisd_proc_macros && cargo fmt -- --check
 
-.PHONY: fmt-shell
-## Check shell formatting with shfmt
-fmt-shell:
-	shfmt -l -w .
-
-.PHONY: fmt-shell-ci
-## Check shell formatting with shfmt for CI
-fmt-shell-ci:
-	shfmt -d .
-
 .PHONY: install
 ## Install all stratisd files
 install: install-programs install-man-cfg

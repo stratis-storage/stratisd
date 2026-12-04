@@ -12,9 +12,9 @@
 // can convert to or from them when saving our current state, or
 // restoring state from saved metadata.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
+use time::UtcDateTime;
 
 use devicemapper::{Sectors, ThinDevId};
 
@@ -93,28 +93,24 @@ impl From<Vec<PoolFeatures>> for Features {
     }
 }
 
-fn serialize_date_time<S>(
-    timestamp: &Option<DateTime<Utc>>,
-    serializer: S,
-) -> Result<S::Ok, S::Error>
+fn serialize_date_time<S>(timestamp: &Option<UtcDateTime>, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
-    serializer.serialize_i64(timestamp.expect("is some").timestamp())
+    serializer.serialize_i64(timestamp.expect("is some").unix_timestamp())
 }
 
-fn deserialize_date_time<'a, D>(deserializer: D) -> Result<Option<DateTime<Utc>>, D::Error>
+fn deserialize_date_time<'a, D>(deserializer: D) -> Result<Option<UtcDateTime>, D::Error>
 where
     D: Deserializer<'a>,
 {
     match Value::deserialize(deserializer) {
         Ok(Value::Number(n)) => Ok(Some(
-            DateTime::from_timestamp(
+            UtcDateTime::from_unix_timestamp(
                 n.as_i64()
                     .ok_or_else(|| serde::de::Error::custom("Invalid integer type"))?,
-                0,
             )
-            .ok_or_else(|| serde::de::Error::custom("Seconds out of bounds"))?,
+            .map_err(|_| serde::de::Error::custom("Seconds out of bounds"))?,
         )),
         _ => Err(serde::de::Error::custom("Invalid data type")),
     }
@@ -141,7 +137,7 @@ pub struct PoolSave {
     #[serde(default)]
     #[serde(serialize_with = "serialize_date_time")]
     #[serde(deserialize_with = "deserialize_date_time")]
-    pub last_reencrypt: Option<DateTime<Utc>>,
+    pub last_reencrypt: Option<UtcDateTime>,
 }
 
 #[derive(Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -242,7 +238,96 @@ pub struct FilesystemSave {
 
 #[cfg(test)]
 mod tests {
-    use super::safe_split_at;
+    use serde_json::json;
+
+    use super::*;
+
+    fn pool_save(last_reencrypt: Option<UtcDateTime>) -> PoolSave {
+        PoolSave {
+            name: "pool".to_owned(),
+            backstore: BackstoreSave {
+                data_tier: DataTierSave {
+                    blockdev: BlockDevSave {
+                        allocs: vec![],
+                        devs: vec![],
+                    },
+                    integrity_spec: None,
+                },
+                cap: CapSave {
+                    allocs: vec![],
+                    crypt_meta_allocs: vec![],
+                },
+                cache_tier: None,
+            },
+            flex_devs: FlexDevsSave {
+                meta_dev: vec![],
+                thin_meta_dev: vec![],
+                thin_data_dev: vec![],
+                thin_meta_dev_spare: vec![],
+            },
+            thinpool_dev: ThinPoolDevSave {
+                data_block_size: Sectors(128),
+                feature_args: None,
+                fs_limit: None,
+                enable_overprov: None,
+            },
+            started: None,
+            features: vec![],
+            last_reencrypt,
+        }
+    }
+
+    #[test]
+    fn test_last_reencrypt_roundtrip() {
+        for seconds in [
+            UtcDateTime::MIN.unix_timestamp(),
+            -1,
+            0,
+            1,
+            1_483_228_799,
+            UtcDateTime::MAX.unix_timestamp(),
+        ] {
+            let whole_second = UtcDateTime::from_unix_timestamp(seconds).unwrap();
+            for nanos in [0, 1, 123_456_789, 999_999_999] {
+                let timestamp = whole_second.replace_nanosecond(nanos).unwrap();
+                let value = serde_json::to_value(pool_save(Some(timestamp))).unwrap();
+                assert_eq!(value["last_reencrypt"], json!(seconds));
+                let restored: PoolSave = serde_json::from_value(value).unwrap();
+                assert_eq!(restored.last_reencrypt, Some(whole_second));
+            }
+        }
+    }
+
+    #[test]
+    fn test_last_reencrypt_none() {
+        let value = serde_json::to_value(pool_save(None)).unwrap();
+        assert!(value.get("last_reencrypt").is_none());
+        let restored: PoolSave = serde_json::from_value(value).unwrap();
+        assert_eq!(restored.last_reencrypt, None);
+    }
+
+    #[test]
+    fn test_last_reencrypt_invalid() {
+        for invalid in [
+            json!(UtcDateTime::MIN.unix_timestamp() - 1),
+            json!(UtcDateTime::MAX.unix_timestamp() + 1),
+            json!(i64::MIN),
+            json!(i64::MAX),
+            json!(u64::MAX),
+            json!(1.0),
+            json!(1.5),
+            json!("2017-01-01T00:00:00Z"),
+            json!(null),
+            json!(false),
+            json!([]),
+            json!({}),
+        ] {
+            let mut value = serde_json::to_value(pool_save(None)).unwrap();
+            value["last_reencrypt"] = invalid;
+            assert_matches!(serde_json::from_value::<PoolSave>(value), Err(_));
+        }
+    }
+
     proptest! {
         #[test]
         /// Check safe splitting on random strings.

@@ -14,9 +14,9 @@ use std::{
     sync::LazyLock,
 };
 
-use chrono::{DateTime, Utc};
 use nix::poll::{poll, PollFd, PollFlags};
 use regex::Regex;
+use time::UtcDateTime;
 
 use devicemapper::{Bytes, Sectors, IEC, SECTOR_SIZE};
 
@@ -346,32 +346,134 @@ pub fn total_allocated(allocated: &Diff<Bytes>, metadata_size: &Diff<Bytes>) -> 
     }
 }
 
+/// Format a UTC timestamp with whole seconds, a `Z` suffix, and extended-year support.
+///
+/// Preserve Chrono's `to_rfc3339_opts(SecondsFormat::Secs, true)` API output.
+/// Despite its name, that formatter emitted signed years outside 0000..=9999,
+/// which RFC 3339 does not permit. `time`'s `Rfc3339` rejects those years,
+/// so combine the date's display format with a whole-second UTC time.
+pub fn format_timestamp(timestamp: UtcDateTime) -> String {
+    let (hour, minute, second) = timestamp.as_hms();
+    format!("{}T{hour:02}:{minute:02}:{second:02}Z", timestamp.date())
+}
+
 /// Convert a u64 value representing seconds, and a u32 value representing
 /// nanoseconds to a timestamp.
-pub fn unsigned_to_timestamp(secs: u64, nanos: u32) -> StratisResult<DateTime<Utc>> {
+/// Nanoseconds must be less than 1_000_000_000.
+pub fn unsigned_to_timestamp(secs: u64, nanos: u32) -> StratisResult<UtcDateTime> {
     match secs.try_into() {
-        Ok(val) => match DateTime::from_timestamp(val, nanos) {
-            Some(timestamp) => Ok(timestamp),
-            None => Err(StratisError::Msg(format!(
-                "{val} (for seconds) and {nanos} (for nanoseconds) are not valid timestamp args"
-            ))),
-        },
+        Ok(val) => UtcDateTime::from_unix_timestamp(val)
+            .and_then(|timestamp| timestamp.replace_nanosecond(nanos))
+            .map_err(|_| {
+                StratisError::Msg(format!(
+                    "{val} (for seconds) and {nanos} (for nanoseconds) are not valid timestamp args"
+                ))
+            }),
         Err(_) => Err(StratisError::Msg(format!(
             "{secs} can not be converted into i64 to be used as seconds value in timestamp"
         ))),
     }
 }
 
-/// Return a timestamp which is equal to Utc::now() truncated to the nearest
-/// second.
-pub fn now_to_timestamp() -> DateTime<Utc> {
-    DateTime::from_timestamp(Utc::now().timestamp(), 0)
-        .expect("DateTime::timestamp() always returns valid seconds value")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_format_timestamp() {
+        for (seconds, expected) in [
+            (-2_203_891_201, "1900-02-28T23:59:59Z"),
+            (-2_203_891_200, "1900-03-01T00:00:00Z"),
+            (-1, "1969-12-31T23:59:59Z"),
+            (0, "1970-01-01T00:00:00Z"),
+            (59, "1970-01-01T00:00:59Z"),
+            (60, "1970-01-01T00:01:00Z"),
+            (86_399, "1970-01-01T23:59:59Z"),
+            (86_400, "1970-01-02T00:00:00Z"),
+            (951_782_399, "2000-02-28T23:59:59Z"),
+            (951_782_400, "2000-02-29T00:00:00Z"),
+            (951_868_799, "2000-02-29T23:59:59Z"),
+            (951_868_800, "2000-03-01T00:00:00Z"),
+            (1_700_000_000, "2023-11-14T22:13:20Z"),
+        ] {
+            for nanos in [0, 1, 123_456_789, 999_999_999] {
+                let timestamp = UtcDateTime::from_unix_timestamp(seconds)
+                    .unwrap()
+                    .replace_nanosecond(nanos)
+                    .unwrap();
+                assert_eq!(format_timestamp(timestamp), expected);
+            }
+        }
+    }
+
+    #[test]
+    fn test_format_timestamp_extended_years() {
+        for (seconds, expected) in [
+            (-62_198_755_200, "-0001-01-01T00:00:00Z"),
+            (-62_167_219_200, "0000-01-01T00:00:00Z"),
+            (-62_135_596_800, "0001-01-01T00:00:00Z"),
+            (253_402_300_799, "9999-12-31T23:59:59Z"),
+            (253_402_300_800, "+10000-01-01T00:00:00Z"),
+            (UtcDateTime::MIN.unix_timestamp(), "-999999-01-01T00:00:00Z"),
+            (UtcDateTime::MAX.unix_timestamp(), "+999999-12-31T23:59:59Z"),
+        ] {
+            let timestamp = UtcDateTime::from_unix_timestamp(seconds).unwrap();
+            assert_eq!(format_timestamp(timestamp), expected);
+        }
+    }
+
+    #[test]
+    fn test_unsigned_to_timestamp() {
+        for seconds in [
+            0,
+            1,
+            59,
+            60,
+            1_483_228_799,
+            UtcDateTime::MAX.unix_timestamp() as u64,
+        ] {
+            for nanos in [0, 1, 123_456_789, 999_999_999] {
+                let timestamp = unsigned_to_timestamp(seconds, nanos).unwrap();
+                assert_eq!(timestamp.unix_timestamp(), seconds as i64);
+                assert_eq!(timestamp.nanosecond(), nanos);
+            }
+        }
+    }
+
+    #[test]
+    fn test_unsigned_to_timestamp_out_of_range() {
+        for seconds in [
+            UtcDateTime::MAX.unix_timestamp() as u64 + 1,
+            i64::MAX as u64,
+            u64::MAX,
+        ] {
+            assert_matches!(unsigned_to_timestamp(seconds, 0), Err(_));
+        }
+        for nanos in [1_000_000_000, 2_000_000_000, u32::MAX] {
+            assert_matches!(unsigned_to_timestamp(0, nanos), Err(_));
+        }
+    }
+
+    #[test]
+    fn test_timestamp_leap_second() {
+        // Chrono accepts a leap-second marker by allowing nanoseconds >= 1e9
+        // at second 59. Our API formatter inputs come from the system clock or
+        // whole-second metadata, neither of which produces that marker. By
+        // design we use ordinary Unix timestamps, not leap-second encodings.
+        // Rejecting the marker at construction therefore does not remove a
+        // value those formatter paths could supply. Check that rejection and
+        // the whole-second output on either side of the 2016 leap second.
+        for nanos in [1_000_000_000, 1_000_000_001, 1_999_999_999] {
+            assert_matches!(unsigned_to_timestamp(1_483_228_799, nanos), Err(_));
+        }
+        for (seconds, expected) in [
+            (1_483_228_799, "2016-12-31T23:59:59Z"),
+            (1_483_228_800, "2017-01-01T00:00:00Z"),
+        ] {
+            let timestamp = unsigned_to_timestamp(seconds, 0).unwrap();
+            assert_eq!(format_timestamp(timestamp), expected);
+        }
+    }
 
     #[test]
     fn test_validate_name() {

@@ -170,7 +170,7 @@ version = "2.3.0"
 optional = true
 
 [dependencies.devicemapper]
-version = "0.34.6"
+version = "0.34.8"
 optional = true
 
 [dependencies.either]

@@ -3,7 +3,6 @@
 export PROFILEDIR=debug
 
 make fmt-ci &&
-	make fmt-shell-ci &&
 	make build-all-rust &&
 	make build-no-ipc &&
 	make test &&

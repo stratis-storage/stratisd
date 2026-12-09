@@ -65,11 +65,10 @@ pub enum StratisParamType {
     PoolAllDevicesPresent(PoolIdentifier<PoolUuid>),
     PoolHasPassphrase(PoolIdentifier<PoolUuid>),
     PoolIsBound(PoolIdentifier<PoolUuid>),
-    FsCreate(String, String, Option<u128>, Option<u128>),
+    FsCreate(String, String),
     FsDestroy(String, String),
     FsRename(String, String, String),
     FsOrigin(String, String),
-    FsSetSizeLimit(String, String, u128),
     FsList,
     Report,
 }
@@ -111,6 +110,5 @@ pub enum StratisRet {
     FsDestroy((bool, u16, String)),
     FsRename((bool, u16, String)),
     FsOrigin((Option<String>, u16, String)),
-    FsSetSizeLimit((bool, u16, String)),
     Report(Value),
 }

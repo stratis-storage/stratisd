@@ -2,12 +2,10 @@
 // License, v. 2.0. If a copy of the MPL was not distributed with this
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
-use std::{collections::HashMap, error::Error, path::PathBuf, str::FromStr};
+use std::{collections::HashMap, error::Error, path::PathBuf};
 
 use clap::{Arg, ArgAction, ArgGroup, Command};
-use devicemapper::IEC;
 use serde_json::{json, Map, Value};
-use strum_macros::EnumString;
 
 use stratisd::{
     engine::{
@@ -17,41 +15,6 @@ use stratisd::{
     jsonrpc::client::{filesystem, key, pool, report},
     stratis::{StratisError, VERSION},
 };
-
-#[derive(Debug, Clone, Copy, EnumString)]
-enum SizeUnit {
-    B,
-    KiB,
-    MiB,
-    GiB,
-    TiB,
-    PiB,
-}
-
-const fn unit_multiplier(unit: SizeUnit) -> u64 {
-    match unit {
-        SizeUnit::B => 1,
-        SizeUnit::KiB => IEC::Ki,
-        SizeUnit::MiB => IEC::Mi,
-        SizeUnit::GiB => IEC::Gi,
-        SizeUnit::TiB => IEC::Ti,
-        SizeUnit::PiB => IEC::Pi,
-    }
-}
-
-fn parse_size(s: &str) -> Result<u128, String> {
-    let split = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
-    let (magnitude_str, units_str) = s.split_at(split);
-    let magnitude: u128 = magnitude_str
-        .parse()
-        .map_err(|_| "Ill-formed size: magnitude must be a decimal integer".to_string())?;
-    let multiplier = SizeUnit::from_str(units_str)
-        .map(unit_multiplier)
-        .map_err(|_| "Ill-formed size: units must be B, KiB, MiB, GiB, TiB, or PiB".to_string())?;
-    magnitude
-        .checked_mul(u128::from(multiplier))
-        .ok_or_else(|| "Ill-formed size: byte count exceeds u128::MAX".to_string())
-}
 
 fn parse_args() -> Command {
     Command::new("stratis-min")
@@ -231,9 +194,7 @@ fn parse_args() -> Command {
             Command::new("filesystem").subcommands(vec![
                 Command::new("create")
                     .arg(Arg::new("pool_name").required(true))
-                    .arg(Arg::new("fs_name").required(true))
-                    .arg(Arg::new("size").long("size").num_args(1))
-                    .arg(Arg::new("size_limit").long("size-limit").num_args(1)),
+                    .arg(Arg::new("fs_name").required(true)),
                 Command::new("destroy")
                     .arg(Arg::new("pool_name").required(true))
                     .arg(Arg::new("fs_name").required(true)),
@@ -244,10 +205,6 @@ fn parse_args() -> Command {
                 Command::new("origin")
                     .arg(Arg::new("pool_name").required(true))
                     .arg(Arg::new("fs_name").required(true)),
-                Command::new("set-size-limit")
-                    .arg(Arg::new("pool_name").required(true))
-                    .arg(Arg::new("fs_name").required(true))
-                    .arg(Arg::new("size_limit").num_args(1).required(true)),
             ]),
             Command::new("report"),
         ])
@@ -720,14 +677,6 @@ fn main() -> Result<(), String> {
             }
         } else if let Some(subcommand) = args.subcommand_matches("filesystem") {
             if let Some(args) = subcommand.subcommand_matches("create") {
-                let size = args
-                    .get_one::<String>("size")
-                    .map(|s| parse_size(s))
-                    .transpose()?;
-                let size_limit = args
-                    .get_one::<String>("size_limit")
-                    .map(|s| parse_size(s))
-                    .transpose()?;
                 filesystem::filesystem_create(
                     args.get_one::<String>("pool_name")
                         .expect("required")
@@ -735,8 +684,6 @@ fn main() -> Result<(), String> {
                     args.get_one::<String>("fs_name")
                         .expect("required")
                         .to_owned(),
-                    size,
-                    size_limit,
                 )?;
                 Ok(())
             } else if let Some(args) = subcommand.subcommand_matches("destroy") {
@@ -775,21 +722,6 @@ fn main() -> Result<(), String> {
                     println!("{origin}");
                 })?;
                 Ok(())
-            } else if let Some(args) = subcommand.subcommand_matches("set-size-limit") {
-                let size_limit = args
-                    .get_one::<String>("size_limit")
-                    .map(|s| parse_size(s))
-                    .transpose()?;
-                filesystem::filesystem_set_size_limit(
-                    args.get_one::<String>("pool_name")
-                        .expect("required")
-                        .to_owned(),
-                    args.get_one::<String>("fs_name")
-                        .expect("required")
-                        .to_owned(),
-                    size_limit.expect("required"),
-                )?;
-                Ok(())
             } else {
                 filesystem::filesystem_list()?;
                 Ok(())
@@ -810,117 +742,9 @@ fn main() -> Result<(), String> {
 
 #[cfg(test)]
 mod test {
-    use proptest::{
-        prelude::{any, prop_assert, prop_assert_eq, proptest},
-        sample::select,
-    };
-
-    use super::{parse_args, parse_size, unit_multiplier};
-
-    const VALID_UNITS: &[&str] = &["B", "KiB", "MiB", "GiB", "TiB", "PiB"];
-
+    use super::parse_args;
     #[test]
     fn test_stratis_min_parse_args() {
         parse_args().debug_assert();
-    }
-
-    #[test]
-    fn test_parse_size_all_units() {
-        assert_eq!(parse_size("1B"), Ok(1));
-        assert_eq!(parse_size("1KiB"), Ok(1024));
-        assert_eq!(parse_size("1MiB"), Ok(1024 * 1024));
-        assert_eq!(parse_size("1GiB"), Ok(1024 * 1024 * 1024));
-        assert_eq!(parse_size("1TiB"), Ok(1024u128.pow(4)));
-        assert_eq!(parse_size("1PiB"), Ok(1024u128.pow(5)));
-    }
-
-    #[test]
-    fn test_parse_size_exact_byte_values() {
-        assert_eq!(parse_size("5GiB"), Ok(5 * 1024 * 1024 * 1024));
-        assert_eq!(parse_size("10MiB"), Ok(10 * 1024 * 1024));
-        assert_eq!(parse_size("512KiB"), Ok(512 * 1024));
-    }
-
-    #[test]
-    fn test_parse_size_u128_max_bytes() {
-        let s = format!("{}B", u128::MAX);
-        assert_eq!(parse_size(&s), Ok(u128::MAX));
-    }
-
-    #[test]
-    fn test_parse_size_boundaries_per_unit() {
-        for unit in VALID_UNITS {
-            let multiplier = u128::from(unit_multiplier(
-                unit.parse()
-                    .expect("Parsing unit from VALID_UNITS list must succeed"),
-            ));
-            let max = u128::MAX / multiplier;
-            assert_eq!(parse_size(&format!("{max}{unit}")), Ok(max * multiplier));
-            if let Some(overflow) = max.checked_add(1) {
-                assert_eq!(
-                    parse_size(&format!("{overflow}{unit}")),
-                    Err("Ill-formed size: byte count exceeds u128::MAX".to_string())
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn test_parse_size_invalid_unit() {
-        assert!(parse_size("1GB").is_err());
-        assert!(parse_size("1gib").is_err());
-        assert!(parse_size("1mb").is_err());
-    }
-
-    #[test]
-    fn test_parse_size_fractional() {
-        assert!(parse_size("1.5GiB").is_err());
-    }
-
-    #[test]
-    fn test_parse_size_missing_unit() {
-        assert!(parse_size("1024").is_err());
-    }
-
-    #[test]
-    fn test_parse_size_empty_magnitude() {
-        assert_eq!(
-            parse_size("GiB"),
-            Err("Ill-formed size: magnitude must be a decimal integer".to_string())
-        );
-    }
-
-    proptest! {
-        #[test]
-        fn test_stratis_min_parse_size_proptest_round_trip(
-            bytes in any::<u128>(),
-            unit in select(VALID_UNITS),
-        ) {
-            let multiplier = u128::from(unit_multiplier(unit.parse().expect("Parsing unit from VALID_UNITS list must succeed")));
-            let magnitude = bytes / multiplier;
-            prop_assert_eq!(parse_size(&format!("{magnitude}{unit}")), Ok(magnitude * multiplier));
-        }
-
-        #[test]
-        fn test_stratis_min_parse_size_proptest_invalid_unit(
-            m in any::<u128>(),
-            suffix in "[a-zA-Z]{1,5}",
-        ) {
-            if !VALID_UNITS.contains(&suffix.as_str()) {
-                let input = format!("{m}{suffix}");
-                prop_assert!(parse_size(&input).is_err());
-            }
-        }
-
-        #[test]
-        fn test_stratis_min_parse_size_proptest_no_unit(m in any::<u128>()) {
-            let input = format!("{m}");
-            prop_assert!(parse_size(&input).is_err());
-        }
-
-        #[test]
-        fn test_stratis_min_parse_size_proptest_no_panic(s in "\\PC{0,20}") {
-            let _ = parse_size(&s);
-        }
     }
 }

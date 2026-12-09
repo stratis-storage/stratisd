@@ -297,7 +297,6 @@ install: install-programs install-man-cfg
 .PHONY: install-binaries
 ## Install binaries
 install-binaries:
-	mkdir -p $(DESTDIR)$(BINDIR)
 	mkdir -p $(DESTDIR)$(UNITGENDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(BINDIR) target/$(PROFILEDIR)/stratis-min
 
@@ -313,20 +312,17 @@ install-binaries:
 .PHONY: install-daemons
 ## Install daemons
 install-daemons:
-	mkdir -p $(DESTDIR)$(LIBEXECDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(LIBEXECDIR) target/$(PROFILEDIR)/stratisd
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(LIBEXECDIR) target/$(PROFILEDIR)/stratisd-min
 
 .PHONY: install-dbus-cfg
 ## Install dbus config
 install-dbus-cfg:
-	mkdir -p $(DESTDIR)$(DATADIR)/dbus-1/system.d
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(DATADIR)/dbus-1/system.d stratisd.conf
 
 .PHONY: install-dracut-cfg
 ## Install dracut modules
 install-dracut-cfg:
-	mkdir -p $(DESTDIR)$(DRACUTDIR)/modules.d
 	$(INSTALL) -Dpm0755 -d $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis
 	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' dracut/50stratis/stratisd-min.service.in > $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis/stratisd-min.service
 	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' dracut/50stratis/module-setup.sh.in > $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis/module-setup.sh
@@ -339,13 +335,11 @@ install-dracut-cfg:
 .PHONY: install-fstab-script
 ## Install fstab script
 install-fstab-script:
-	mkdir -p $(DESTDIR)$(UNITEXECDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(UNITEXECDIR) systemd/stratis-fstab-setup
 
 .PHONY: install-man-cfg
 ## Install man pages
 install-man-cfg:
-	mkdir -p $(DESTDIR)$(MANDIR)/man8
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(MANDIR)/man8 docs/stratisd.8
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(MANDIR)/man8 docs/stratis-dumpmetadata.8
 
@@ -365,14 +359,12 @@ install-systemd-cfg:
 .PHONY: install-udev-binaries
 ## Install udev binaries
 install-udev-binaries:
-	mkdir -p $(DESTDIR)$(UDEVDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(UDEVDIR) target/$(PROFILEDIR)/stratis-base32-decode
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(UDEVDIR) target/$(PROFILEDIR)/stratis-str-cmp
 
 .PHONY: install-udev-cfg
 ## Install udev configuration
 install-udev-cfg:
-	mkdir -p $(DESTDIR)$(UDEVDIR)/rules.d
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(UDEVDIR)/rules.d udev/61-stratisd.rules
 
 .PHONY: stratis-base32-decode

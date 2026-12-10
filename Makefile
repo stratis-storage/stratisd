@@ -120,12 +120,12 @@ build-all-rust: configure stratisd build-min build-utils build-udev-utils strati
 .PHONY: configure
 ## Configure via text replacement all things that require it
 configure:
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' dracut/50stratis/stratisd-min.service.in > dracut/50stratis/stratisd-min.service
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' dracut/50stratis/module-setup.sh.in > dracut/50stratis/module-setup.sh
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' systemd/stratisd.service.in > systemd/stratisd.service
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' systemd/stratisd-min-postinitrd.service.in > systemd/stratisd-min-postinitrd.service
-	sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' systemd/stratis-fstab-setup@.service.in > systemd/stratis-fstab-setup@.service
-	sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' systemd/stratis-fstab-setup-with-network@.service.in > systemd/stratis-fstab-setup-with-network@.service
+	d=dracut/50stratis; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd-min.service.in" > "$$d/stratisd-min.service"
+	d=dracut/50stratis; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/module-setup.sh.in" > "$$d/module-setup.sh"
+	d=systemd; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd.service.in" > "$$d/stratisd.service"
+	d=systemd; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd-min-postinitrd.service.in" > "$$d/stratisd-min-postinitrd.service"
+	d=systemd; sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' "$$d/stratis-fstab-setup@.service.in" > "$$d/stratis-fstab-setup@.service"
+	d=systemd; sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' "$$d/stratis-fstab-setup-with-network@.service.in" > "$$d/stratis-fstab-setup-with-network@.service"
 
 .PHONY: build-min
 ## Build stratisd-min and stratis-min for early userspace

@@ -115,7 +115,17 @@ build-all-man: docs/stratisd.8 docs/stratis-dumpmetadata.8
 
 .PHONY: build-all-rust
 ## Build all Rust artifacts that are generally packaged and distributed
-build-all-rust: stratisd build-min build-utils build-udev-utils stratisd-tools
+build-all-rust: configure stratisd build-min build-utils build-udev-utils stratisd-tools
+
+.PHONY: configure
+## Configure via text replacement all things that require it
+configure:
+	d=dracut/50stratis; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd-min.service.in" > "$$d/stratisd-min.service"
+	d=dracut/50stratis; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/module-setup.sh.in" > "$$d/module-setup.sh"
+	d=systemd; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd.service.in" > "$$d/stratisd.service"
+	d=systemd; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd-min-postinitrd.service.in" > "$$d/stratisd-min-postinitrd.service"
+	d=systemd; sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' "$$d/stratis-fstab-setup@.service.in" > "$$d/stratis-fstab-setup@.service"
+	d=systemd; sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' "$$d/stratis-fstab-setup-with-network@.service.in" > "$$d/stratis-fstab-setup-with-network@.service"
 
 .PHONY: build-min
 ## Build stratisd-min and stratis-min for early userspace
@@ -297,8 +307,6 @@ install: install-programs install-man-cfg
 .PHONY: install-binaries
 ## Install binaries
 install-binaries:
-	mkdir -p $(DESTDIR)$(BINDIR)
-	mkdir -p $(DESTDIR)$(UNITGENDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(BINDIR) target/$(PROFILEDIR)/stratis-min
 
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(BINDIR) target/$(PROFILEDIR)/stratisd-tools
@@ -306,46 +314,42 @@ install-binaries:
 
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(BINDIR) target/$(PROFILEDIR)/stratis-utils
 	mv --force --verbose $(DESTDIR)$(BINDIR)/stratis-utils $(DESTDIR)$(BINDIR)/stratis-predict-usage
+	ln --force --verbose $(DESTDIR)$(BINDIR)/stratis-predict-usage $(DESTDIR)$(BINDIR)/stratis-decode-dm
+
+	$(INSTALL) -d $(DESTDIR)$(UNITGENDIR)
 	ln --force --verbose $(DESTDIR)$(BINDIR)/stratis-predict-usage $(DESTDIR)$(UNITGENDIR)/stratis-clevis-setup-generator
 	ln --force --verbose $(DESTDIR)$(BINDIR)/stratis-predict-usage $(DESTDIR)$(UNITGENDIR)/stratis-setup-generator
-	ln --force --verbose $(DESTDIR)$(BINDIR)/stratis-predict-usage $(DESTDIR)$(BINDIR)/stratis-decode-dm
 
 .PHONY: install-daemons
 ## Install daemons
 install-daemons:
-	mkdir -p $(DESTDIR)$(LIBEXECDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(LIBEXECDIR) target/$(PROFILEDIR)/stratisd
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(LIBEXECDIR) target/$(PROFILEDIR)/stratisd-min
 
 .PHONY: install-dbus-cfg
 ## Install dbus config
 install-dbus-cfg:
-	mkdir -p $(DESTDIR)$(DATADIR)/dbus-1/system.d
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(DATADIR)/dbus-1/system.d stratisd.conf
 
 .PHONY: install-dracut-cfg
 ## Install dracut modules
 install-dracut-cfg:
-	mkdir -p $(DESTDIR)$(DRACUTDIR)/modules.d
-	$(INSTALL) -Dpm0755 -d $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' dracut/50stratis/stratisd-min.service.in > $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis/stratisd-min.service
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' dracut/50stratis/module-setup.sh.in > $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis/module-setup.sh
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis dracut/50stratis/stratis-rootfs-setup
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis dracut/50stratis/61-stratisd.rules
-	$(INSTALL) -Dpm0755 -d $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis-clevis
+	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis dracut/50stratis/stratisd-min.service
+	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis dracut/50stratis/module-setup.sh
+
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis-clevis dracut/50stratis-clevis/module-setup.sh
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(DRACUTDIR)/modules.d/50stratis-clevis dracut/50stratis-clevis/stratis-clevis-rootfs-setup
 
 .PHONY: install-fstab-script
 ## Install fstab script
 install-fstab-script:
-	mkdir -p $(DESTDIR)$(UNITEXECDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(UNITEXECDIR) systemd/stratis-fstab-setup
 
 .PHONY: install-man-cfg
 ## Install man pages
 install-man-cfg:
-	mkdir -p $(DESTDIR)$(MANDIR)/man8
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(MANDIR)/man8 docs/stratisd.8
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(MANDIR)/man8 docs/stratis-dumpmetadata.8
 
@@ -356,23 +360,20 @@ install-programs: install-udev-cfg install-dbus-cfg install-dracut-cfg install-s
 .PHONY: install-systemd-cfg
 ## Install systemd configuration
 install-systemd-cfg:
-	mkdir -p $(DESTDIR)$(UNITDIR)
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' systemd/stratisd.service.in > $(DESTDIR)$(UNITDIR)/stratisd.service
-	sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' systemd/stratisd-min-postinitrd.service.in > $(DESTDIR)$(UNITDIR)/stratisd-min-postinitrd.service
-	sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' systemd/stratis-fstab-setup@.service.in > $(DESTDIR)$(UNITDIR)/stratis-fstab-setup@.service
-	sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' systemd/stratis-fstab-setup-with-network@.service.in > $(DESTDIR)$(UNITDIR)/stratis-fstab-setup-with-network@.service
+	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(UNITDIR) systemd/stratisd.service
+	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(UNITDIR) systemd/stratisd-min-postinitrd.service
+	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(UNITDIR) systemd/stratis-fstab-setup@.service
+	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(UNITDIR) systemd/stratis-fstab-setup-with-network@.service
 
 .PHONY: install-udev-binaries
 ## Install udev binaries
 install-udev-binaries:
-	mkdir -p $(DESTDIR)$(UDEVDIR)
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(UDEVDIR) target/$(PROFILEDIR)/stratis-base32-decode
 	$(INSTALL) -Dpm0755 -t $(DESTDIR)$(UDEVDIR) target/$(PROFILEDIR)/stratis-str-cmp
 
 .PHONY: install-udev-cfg
 ## Install udev configuration
 install-udev-cfg:
-	mkdir -p $(DESTDIR)$(UDEVDIR)/rules.d
 	$(INSTALL) -Dpm0644 -t $(DESTDIR)$(UDEVDIR)/rules.d udev/61-stratisd.rules
 
 .PHONY: stratis-base32-decode

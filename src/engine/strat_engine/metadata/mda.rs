@@ -8,8 +8,8 @@ use std::{
 };
 
 use byteorder::{ByteOrder, LittleEndian};
-use chrono::{DateTime, Utc};
 use crc::{Crc, CRC_32_ISCSI};
+use time::UtcDateTime;
 
 use devicemapper::Bytes;
 
@@ -150,7 +150,7 @@ impl MDARegions {
     pub fn save_state<F>(
         &mut self,
         header_size: Bytes,
-        time: &DateTime<Utc>,
+        time: &UtcDateTime,
         data: &[u8],
         f: &mut F,
     ) -> StratisResult<()>
@@ -255,7 +255,7 @@ impl MDARegions {
     }
 
     /// The last update time for these MDA regions
-    pub fn last_update_time(&self) -> Option<&DateTime<Utc>> {
+    pub fn last_update_time(&self) -> Option<&UtcDateTime> {
         self.mda_headers[self.newer()]
             .as_ref()
             .map(|h| &h.last_updated)
@@ -293,15 +293,25 @@ impl MetaDataSize {
     }
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug)]
 pub struct MDAHeader {
-    last_updated: DateTime<Utc>,
+    last_updated: UtcDateTime,
 
     /// Size of the variable length metadata last written in the corresponding MDA region.
     /// If no variable length has been written, the size is 0 bytes.
     used: MetaDataSize,
 
     data_crc: u32,
+}
+
+impl Default for MDAHeader {
+    fn default() -> Self {
+        Self {
+            last_updated: UtcDateTime::UNIX_EPOCH,
+            used: MetaDataSize::default(),
+            data_crc: 0,
+        }
+    }
 }
 
 impl MDAHeader {
@@ -355,7 +365,7 @@ impl MDAHeader {
 
     fn to_buf(&self) -> [u8; mda_size::_MDA_REGION_HDR_SIZE] {
         // Unsigned casts are always safe, as sec and nsec values are never negative
-        assert!(self.last_updated.timestamp() >= 0);
+        assert!(self.last_updated.unix_timestamp() >= 0);
 
         let mut buf = [0u8; mda_size::_MDA_REGION_HDR_SIZE];
 
@@ -364,8 +374,8 @@ impl MDAHeader {
             &mut buf[8..16],
             convert_int!(*self.used.bytes(), u128, u64).expect("Size must fit into metadata"),
         );
-        LittleEndian::write_u64(&mut buf[16..24], self.last_updated.timestamp() as u64);
-        LittleEndian::write_u32(&mut buf[24..28], self.last_updated.timestamp_subsec_nanos());
+        LittleEndian::write_u64(&mut buf[16..24], self.last_updated.unix_timestamp() as u64);
+        LittleEndian::write_u32(&mut buf[24..28], self.last_updated.nanosecond());
         buf[28] = STRAT_REGION_HDR_VERSION;
         buf[29] = STRAT_METADATA_VERSION;
 
@@ -399,13 +409,13 @@ impl MDAHeader {
 mod tests {
     use std::io::Cursor;
 
-    use chrono::Utc;
-    use proptest::{collection, num};
+    use proptest::{collection, num, prelude::*};
 
     use super::*;
 
-    // 82102984128000 in decimal, approx 17 million years
-    const UTC_TIMESTAMP_SECS_BOUND: i64 = 0x777_9beb_9f00;
+    // The generator's upper bound is exclusive, so add one to include
+    // UtcDateTime's maximum supported Unix second.
+    const UTC_TIMESTAMP_SECS_BOUND: i64 = UtcDateTime::MAX.unix_timestamp() + 1;
     const UTC_TIMESTAMP_NSECS_BOUND: u32 = 1_000_000_000u32;
 
     #[test]
@@ -445,23 +455,66 @@ mod tests {
         assert_matches!(regions.last_update_time(), None);
     }
 
+    #[test]
+    fn test_mda_timestamp_invalid() {
+        let header = MDAHeader {
+            used: MetaDataSize::new(Bytes(1)),
+            ..MDAHeader::default()
+        };
+        for (seconds, nanos) in [
+            (UtcDateTime::MAX.unix_timestamp() as u64 + 1, 0),
+            (i64::MAX as u64, 0),
+            (u64::MAX, 0),
+            (0, 1_000_000_000),
+            (1_483_228_799, 1_000_000_000),
+            (1_483_228_799, 1_999_999_999),
+            (0, u32::MAX),
+        ] {
+            let mut buf = header.to_buf();
+            LittleEndian::write_u64(&mut buf[16..24], seconds);
+            LittleEndian::write_u32(&mut buf[24..28], nanos);
+            // Keep the checksum valid so timestamp validation is exercised.
+            let crc = CASTAGNOLI.checksum(&buf[4..]);
+            LittleEndian::write_u32(&mut buf[..4], crc);
+            assert_matches!(MDAHeader::from_buf(&buf), Err(_));
+        }
+    }
+
     proptest! {
         #[test]
         /// Using an arbitrary data buffer, construct an mda header buffer
         /// Read the mda header buffer twice.
         /// Verify that the resulting MDAHeaders have all equal components.
         /// Verify timestamp and data CRC against original values.
-        fn mda_header(ref data in collection::vec(num::u8::ANY, 1..100),
-                      // sec < 0: unwritable timestamp
-                      sec in 0..UTC_TIMESTAMP_SECS_BOUND,
-                      nsec in 0..UTC_TIMESTAMP_NSECS_BOUND) {
+        fn mda_header(
+            ref data in collection::vec(num::u8::ANY, 1..100),
+            // sec < 0: unwritable timestamp
+            sec in prop_oneof![
+                1 => prop::sample::select(vec![
+                    0i64,
+                    1,
+                    1_483_228_799,
+                    UtcDateTime::MAX.unix_timestamp(),
+                ]),
+                9 => 0..UTC_TIMESTAMP_SECS_BOUND,
+            ],
+            nsec in prop_oneof![
+                1 => prop::sample::select(vec![0u32, 1, 123_456_789, 999_999_999]),
+                9 => 0..UTC_TIMESTAMP_NSECS_BOUND,
+            ],
+        ) {
 
             let header = MDAHeader {
-                last_updated: DateTime::from_timestamp(sec, nsec).expect("values are correct by construction"),
+                last_updated: UtcDateTime::from_unix_timestamp(sec)
+                    .and_then(|timestamp| timestamp.replace_nanosecond(nsec))
+                    .expect("values are correct by construction"),
                 used: MetaDataSize::new(Bytes::from(data.len())),
                 data_crc: CASTAGNOLI.checksum(data),
             };
             let buf = header.to_buf();
+            let seconds = u64::try_from(sec).expect("seconds are nonnegative");
+            prop_assert_eq!(&buf[16..24], &seconds.to_le_bytes());
+            prop_assert_eq!(&buf[24..28], &nsec.to_le_bytes());
             let mda1 = MDAHeader::from_buf(&buf).unwrap().unwrap();
             let mda2 = MDAHeader::from_buf(&buf).unwrap().unwrap();
 
@@ -479,7 +532,7 @@ mod tests {
         let data = [0u8; 3];
 
         let header = MDAHeader {
-            last_updated: Utc::now(),
+            last_updated: UtcDateTime::now(),
             used: MetaDataSize::new(Bytes::from(data.len())),
             data_crc: CASTAGNOLI.checksum(&data),
         };

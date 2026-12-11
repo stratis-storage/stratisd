@@ -150,12 +150,6 @@ optional = true
 version = "1.2.3"
 optional = true
 
-[dependencies.chrono]
-version = "0.4.31"
-optional = true
-default-features = false
-features = ["clock", "std"]
-
 [dependencies.clap]
 version = "4.5.61"
 optional = true
@@ -291,6 +285,11 @@ optional = true
 version = "0.3.3"
 optional = true
 
+[dependencies.time]
+version = "0.3.55"
+optional = true
+features = ["large-dates"]
+
 [dependencies.tokio]
 version = "1.54.1"
 optional = true
@@ -324,7 +323,6 @@ proptest = "1.0.0"
 engine = [
     "dep:async-trait",
     "dep:byteorder",
-    "dep:chrono",
     "dep:clap",
     "dep:crc",
     "dep:data-encoding",
@@ -354,6 +352,7 @@ engine = [
     "dep:strum",
     "dep:strum_macros",
     "dep:tempfile",
+    "dep:time",
     "dep:tokio",
     "dep:uuid"
 ]
@@ -363,7 +362,7 @@ extras = [
     "dep:indexmap",
     "dep:pretty-hex"
 ]
-min = ["dep:termios"]
+min = ["dep:termios", "time/parsing"]
 systemd_compat = ["dep:bindgen"]
 udev_scripts = ["dep:data-encoding"]
 

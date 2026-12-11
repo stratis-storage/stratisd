@@ -3,17 +3,15 @@
 // file, You can obtain one at http://mozilla.org/MPL/2.0/.
 
 use tokio::sync::OwnedRwLockReadGuard;
-
-use chrono::SecondsFormat;
 use zbus::{fdo::Error, zvariant::OwnedObjectPath};
 
 use crate::{
     dbus::{util::option_to_tuple, Manager},
-    engine::{Filesystem, FilesystemUuid, Name, PoolUuid, SharedGuard},
+    engine::{format_timestamp, Filesystem, FilesystemUuid, Name, PoolUuid, SharedGuard},
 };
 
 pub fn created_prop(_: Name, _: Name, _: FilesystemUuid, fs: &dyn Filesystem) -> String {
-    fs.created().to_rfc3339_opts(SecondsFormat::Secs, true)
+    format_timestamp(fs.created())
 }
 
 pub fn devnode_prop(

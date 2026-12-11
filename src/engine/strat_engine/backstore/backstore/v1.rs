@@ -516,6 +516,12 @@ impl Backstore {
         self.data_tier.destroy()
     }
 
+    /// The region of the cap device that holds all of the space allocated
+    /// from this backstore, as an offset and a length.
+    pub fn allocated_region(&self) -> (Sectors, Sectors) {
+        (Sectors(0), self.next)
+    }
+
     /// Destroy the source backstore in a migration operation after
     /// migration is complete.
     pub fn destroy_migrate(&mut self, pool_uuid: PoolUuid) -> StratisResult<()> {

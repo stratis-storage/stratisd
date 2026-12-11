@@ -1075,6 +1075,28 @@ impl Backstore {
         unset_key_process(&VolumeKeyKeyDescription::new(pool_uuid)).map(|_| ())
     }
 
+    /// The region of the cap device that holds all of the space allocated
+    /// from this backstore, as an offset and a length.
+    ///
+    /// This excludes the space reserved for encryption metadata at the start
+    /// of an unencrypted cap device. The allocations are always contiguous;
+    /// an error is returned if they are not, or if there are none.
+    pub fn allocated_region(&self) -> StratisResult<(Sectors, Sectors)> {
+        let allocs = &self.cap_device.allocs;
+        let start = allocs.iter().map(|(start, _)| *start).min();
+        let end = allocs.iter().map(|(start, length)| *start + *length).max();
+        let length = allocs.iter().map(|(_, length)| *length).sum::<Sectors>();
+        match start.zip(end) {
+            Some((start, end)) if end - start == length => Ok((start, length)),
+            Some(_) => Err(StratisError::Msg(format!(
+                "Allocations from the cap device are not contiguous: {allocs:?}"
+            ))),
+            None => Err(StratisError::Msg(
+                "No space has been allocated from the cap device".to_string(),
+            )),
+        }
+    }
+
     /// Destroy the source backstore of a migration once the migration is
     /// complete and nothing uses its devices any more.
     ///

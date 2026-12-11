@@ -143,7 +143,19 @@ pub enum CacheRole {
     OriginSub,
 }
 
-/// Format a name & uuid for the dm-raid pool migration device.
+/// The roles of the DM devices that exist while a pool is being migrated.
+#[derive(Clone, Copy, strum_macros::Display)]
+#[strum(serialize_all = "lowercase")]
+pub enum MigrateRole {
+    /// The dm-raid device that mirrors the source onto the destination.
+    Raid1,
+    /// The window onto the data region of the source cap device.
+    Source,
+    /// The window onto the data region of the destination cap device.
+    Destination,
+}
+
+/// Format a name & uuid for the DM devices used during pool migration.
 ///
 /// Prerequisite: len(format!("{}", FORMAT_VERSION)
 ///             + len("stratis")                         7
@@ -151,19 +163,20 @@ pub enum CacheRole {
 ///             + len("migrate")                         7
 ///             + num_dashes                             5
 ///             + len(pool uuid)                         32
-///             + raid1                                  5
+///             + max(len(MigrateRole))                  11
 ///             < 128 (129 for UUID)
 ///
-/// which is equivalent to len(format!("{}", FORMAT_VERSION) < 63 (64 for UUID)
-pub fn format_dm_raid_migrate_ids(pool_uuid: PoolUuid) -> (DmNameBuf, DmUuidBuf) {
+/// which is equivalent to len(format!("{}", FORMAT_VERSION) < 57 (58 for UUID)
+pub fn format_migrate_ids(pool_uuid: PoolUuid, role: MigrateRole) -> (DmNameBuf, DmUuidBuf) {
     let value = format!(
-        "stratis-{}-private-{}-migrate-raid1",
+        "stratis-{}-private-{}-migrate-{}",
         FORMAT_VERSION,
         uuid_to_string!(pool_uuid),
+        role
     );
     (
-        DmNameBuf::new(value.clone()).expect("FORMAT_VERSION display length < 63"),
-        DmUuidBuf::new(value).expect("FORMAT_VERSION display length < 64"),
+        DmNameBuf::new(value.clone()).expect("FORMAT_VERSION display length < 57"),
+        DmUuidBuf::new(value).expect("FORMAT_VERSION display length < 58"),
     )
 }
 

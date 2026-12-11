@@ -1019,6 +1019,7 @@ mod test {
             cmd,
             crypt::crypt_metadata_size,
             dm::{get_dm, list_of_backstore_devices_migrate},
+            names::{format_migrate_ids, MigrateRole},
             ns::unshare_mount_namespace,
             tests::{crypt, loopbacked, real, FailDevice},
         },
@@ -1728,9 +1729,10 @@ mod test {
         assert!(!(source_v1 && source_key_desc.is_some()));
 
         // The source pool allocates (nearly) all of its devices, and the
-        // destination must hold the whole source cap device plus its own
-        // metadata, encryption and integrity overhead. Devices are all the
-        // same size, so the destination gets more devices than the source.
+        // destination must hold all of the space allocated from the source
+        // plus its own metadata, encryption and integrity overhead. Devices
+        // are all the same size, so the destination gets more devices than
+        // the source.
         let (source_paths, dest_paths) = paths.split_at(1);
 
         let to_info = |key_desc: Option<&KeyDescription>| {
@@ -1822,12 +1824,24 @@ mod test {
         }
 
         // No temporary migration devices are left behind.
+        let migrate_devices = list_of_backstore_devices_migrate(uuid)
+            .into_iter()
+            .chain(
+                [
+                    MigrateRole::Raid1,
+                    MigrateRole::Source,
+                    MigrateRole::Destination,
+                ]
+                .into_iter()
+                .map(|role| format_migrate_ids(uuid, role).0),
+            )
+            .collect::<Vec<_>>();
         let leftover = get_dm()
             .list_devices()
             .unwrap()
             .into_iter()
             .map(|(n, _, _)| n)
-            .filter(|n| list_of_backstore_devices_migrate(uuid).contains(n))
+            .filter(|n| migrate_devices.contains(n))
             .collect::<Vec<_>>();
         assert!(leftover.is_empty(), "left over devices: {leftover:?}");
 

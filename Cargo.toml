@@ -263,7 +263,7 @@ version = "1.0.221"
 optional = true
 
 [dependencies.serde_json]
-version = "1.0.50"
+version = "1.0.157"
 optional = true
 
 [dependencies.sha2]

@@ -1,3 +1,14 @@
+stratisd 3.10.0
+===============
+Recommended development platform for Python development: Fedora 45
+
+- Restart 3.10.0:
+  https://github.com/stratis-storage/stratisd/pull/4160
+
+- Makefile: Do all configuration before building Rust packages:
+  https://github.com/stratis-storage/stratisd/pull/4161
+
+
 stratisd 3.9.5
 ===============
 Recommended development platform for Python development: Fedora 45

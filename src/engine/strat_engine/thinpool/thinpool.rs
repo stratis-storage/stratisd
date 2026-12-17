@@ -248,6 +248,25 @@ impl<B> ThinPool<B> {
         calc_total_physical_used(self.used().map(|(du, _)| du), &self.segments)
     }
 
+    /// Do type magic to convert the thin pool from one version of the
+    /// backstore to another.
+    pub fn change_backstore<BB>(self) -> ThinPool<BB> {
+        ThinPool {
+            thin_pool: self.thin_pool,
+            segments: self.segments,
+            id_gen: self.id_gen,
+            filesystems: self.filesystems,
+            mdv: self.mdv,
+            backstore_device: self.backstore_device,
+            thin_pool_status: self.thin_pool_status,
+            allocated_size: self.allocated_size,
+            fs_limit: self.fs_limit,
+            enable_overprov: self.enable_overprov,
+            out_of_meta_space: self.out_of_meta_space,
+            backstore: PhantomData,
+        }
+    }
+
     /// Get the last cached value for the total amount of space used on the
     /// thin pool in the data and metadata devices.
     fn used(&self) -> Option<(Sectors, MetaBlocks)> {
@@ -1913,7 +1932,6 @@ where
     pub fn set_device(
         &mut self,
         backstore_device: Device,
-        offset: Sectors,
         offset_direction: OffsetDirection,
     ) -> StratisResult<bool> {
         if backstore_device == self.backstore_device {
@@ -1927,7 +1945,7 @@ where
                         LinearDevTargetParams::Linear(LinearTargetParams::new(
                             backstore_device,
                             match offset_direction {
-                                OffsetDirection::Forwards => {
+                                OffsetDirection::Forwards(offset) => {
                                     params.start_offset.checked_add(offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would overflow integer, start: {}, offset: {offset}",
@@ -1935,13 +1953,16 @@ where
                                         ))
                                     })?
                                 }
-                                OffsetDirection::Backwards =>  {
+                                OffsetDirection::Backwards(offset) =>  {
                                     Sectors(params.start_offset.checked_sub(*offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would underflow integer, start: {}, offset: {offset}",
                                             params.start_offset,
                                         ))
                                     })?)
+                                }
+                                OffsetDirection::None =>  {
+                                    params.start_offset
                                 }
                             }
                         ))
@@ -1951,7 +1972,7 @@ where
                         LinearDevTargetParams::Flakey(FlakeyTargetParams::new(
                             backstore_device,
                             match offset_direction {
-                                OffsetDirection::Forwards => {
+                                OffsetDirection::Forwards(offset) => {
                                     params.start_offset.checked_add(offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would overflow integer, start: {}, offset: {offset}",
@@ -1959,13 +1980,16 @@ where
                                         ))
                                     })?
                                 }
-                                OffsetDirection::Backwards =>  {
+                                OffsetDirection::Backwards(offset) =>  {
                                     Sectors(params.start_offset.checked_sub(*offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would underflow integer, start: {}, offset: {offset}",
                                             params.start_offset,
                                         ))
                                     })?)
+                                }
+                                OffsetDirection::None =>  {
+                                    params.start_offset
                                 }
                             },
                             params.up_interval,
@@ -1979,14 +2003,14 @@ where
         };
 
         let offset_map = |(start, len): &(Sectors, Sectors)| match offset_direction {
-            OffsetDirection::Forwards => {
+            OffsetDirection::Forwards(offset) => {
                 start.checked_add(offset).map(|s| (s, *len)).ok_or_else(|| {
                     StratisError::Msg(format!(
                         "Allocation shift would overflow integer, start: {start}, offset: {offset}"
                     ))
                 })
             }
-            OffsetDirection::Backwards => start
+            OffsetDirection::Backwards(offset) => start
                 .checked_sub(*offset)
                 .map(|s| (Sectors(s), *len))
                 .ok_or_else(|| {
@@ -1994,6 +2018,7 @@ where
                         "Allocation shift would underflow integer, start: {start}, offset: {offset}"
                     ))
                 }),
+            OffsetDirection::None => Ok((*start, *len)),
         };
 
         let original_meta = self.thin_pool.meta_dev().table().clone();
@@ -3005,8 +3030,7 @@ mod tests {
                 .device()
                 .expect("Space already allocated from backstore, backstore must have device");
             assert_ne!(old_device, new_device);
-            pool.set_device(new_device, Sectors(0), OffsetDirection::Forwards)
-                .unwrap();
+            pool.set_device(new_device, OffsetDirection::None).unwrap();
             pool.resume().unwrap();
 
             let mut buf = [0u8; 10];

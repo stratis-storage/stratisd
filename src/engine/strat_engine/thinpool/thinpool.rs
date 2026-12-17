@@ -1932,7 +1932,6 @@ where
     pub fn set_device(
         &mut self,
         backstore_device: Device,
-        offset: Sectors,
         offset_direction: OffsetDirection,
     ) -> StratisResult<bool> {
         if backstore_device == self.backstore_device {
@@ -1946,7 +1945,7 @@ where
                         LinearDevTargetParams::Linear(LinearTargetParams::new(
                             backstore_device,
                             match offset_direction {
-                                OffsetDirection::Forwards => {
+                                OffsetDirection::Forwards(offset) => {
                                     params.start_offset.checked_add(offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would overflow integer, start: {}, offset: {offset}",
@@ -1954,13 +1953,16 @@ where
                                         ))
                                     })?
                                 }
-                                OffsetDirection::Backwards =>  {
+                                OffsetDirection::Backwards(offset) =>  {
                                     Sectors(params.start_offset.checked_sub(*offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would underflow integer, start: {}, offset: {offset}",
                                             params.start_offset,
                                         ))
                                     })?)
+                                }
+                                OffsetDirection::None =>  {
+                                    params.start_offset
                                 }
                             }
                         ))
@@ -1970,7 +1972,7 @@ where
                         LinearDevTargetParams::Flakey(FlakeyTargetParams::new(
                             backstore_device,
                             match offset_direction {
-                                OffsetDirection::Forwards => {
+                                OffsetDirection::Forwards(offset) => {
                                     params.start_offset.checked_add(offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would overflow integer, start: {}, offset: {offset}",
@@ -1978,13 +1980,16 @@ where
                                         ))
                                     })?
                                 }
-                                OffsetDirection::Backwards =>  {
+                                OffsetDirection::Backwards(offset) =>  {
                                     Sectors(params.start_offset.checked_sub(*offset).ok_or_else(|| {
                                         StratisError::Msg(format!(
                                             "Allocation shift would underflow integer, start: {}, offset: {offset}",
                                             params.start_offset,
                                         ))
                                     })?)
+                                }
+                                OffsetDirection::None =>  {
+                                    params.start_offset
                                 }
                             },
                             params.up_interval,
@@ -1998,14 +2003,14 @@ where
         };
 
         let offset_map = |(start, len): &(Sectors, Sectors)| match offset_direction {
-            OffsetDirection::Forwards => {
+            OffsetDirection::Forwards(offset) => {
                 start.checked_add(offset).map(|s| (s, *len)).ok_or_else(|| {
                     StratisError::Msg(format!(
                         "Allocation shift would overflow integer, start: {start}, offset: {offset}"
                     ))
                 })
             }
-            OffsetDirection::Backwards => start
+            OffsetDirection::Backwards(offset) => start
                 .checked_sub(*offset)
                 .map(|s| (Sectors(s), *len))
                 .ok_or_else(|| {
@@ -2013,6 +2018,7 @@ where
                         "Allocation shift would underflow integer, start: {start}, offset: {offset}"
                     ))
                 }),
+            OffsetDirection::None => Ok((*start, *len)),
         };
 
         let original_meta = self.thin_pool.meta_dev().table().clone();
@@ -3024,8 +3030,7 @@ mod tests {
                 .device()
                 .expect("Space already allocated from backstore, backstore must have device");
             assert_ne!(old_device, new_device);
-            pool.set_device(new_device, Sectors(0), OffsetDirection::Forwards)
-                .unwrap();
+            pool.set_device(new_device, OffsetDirection::None).unwrap();
             pool.resume().unwrap();
 
             let mut buf = [0u8; 10];

@@ -579,10 +579,9 @@ impl StratPool {
         fn switch_thin_pool(
             pool: &mut StratPool,
             device: Device,
-            offset: Sectors,
             direction: OffsetDirection,
         ) -> StratisResult<()> {
-            pool.thin_pool.set_device(device, offset, direction)?;
+            pool.thin_pool.set_device(device, direction)?;
             pool.thin_pool.resume()
         }
 
@@ -656,7 +655,7 @@ impl StratPool {
             // to the source backstore's cap device before the mirror can be
             // torn down.
             if let Err(causal_e) =
-                switch_thin_pool(pool, temp_device, old_offset, OffsetDirection::Backwards)
+                switch_thin_pool(pool, temp_device, OffsetDirection::Backwards(old_offset))
             {
                 let e = match migrate::tear_down_raid(pool_uuid) {
                     Ok(()) => causal_e,
@@ -670,7 +669,7 @@ impl StratPool {
             }
             if let Err(causal_e) = migrate::wait_on_sync_completion(pool_uuid) {
                 let e =
-                    match switch_thin_pool(pool, old_device, old_offset, OffsetDirection::Forwards)
+                    match switch_thin_pool(pool, old_device, OffsetDirection::Forwards(old_offset))
                         .and_then(|_| migrate::tear_down_raid(pool_uuid))
                     {
                         Ok(()) => causal_e,
@@ -687,7 +686,7 @@ impl StratPool {
             // of the data, so failures leave the pool on the destination
             // rather than returning it to the source.
             if let Err(causal_e) =
-                switch_thin_pool(pool, new_device, new_offset, OffsetDirection::Forwards)
+                switch_thin_pool(pool, new_device, OffsetDirection::Forwards(new_offset))
             {
                 return Err(StratisError::ActionAvailabilityError {
                     error: Box::new(causal_e),
@@ -895,8 +894,7 @@ impl Pool for StratPool {
                                 "Since thin pool exists, space must have been allocated \
                              from the backstore, so backstore must have a cap device",
                             ),
-                            Sectors(0),
-                            OffsetDirection::Forwards,
+                            OffsetDirection::None,
                         )
                         .and(Ok(bdi))
                 });

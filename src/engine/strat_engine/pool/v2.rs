@@ -386,10 +386,9 @@ impl StratPool {
         fn switch_thin_pool(
             pool: &mut StratPool,
             device: Device,
-            offset: Sectors,
             direction: OffsetDirection,
         ) -> StratisResult<()> {
-            pool.thin_pool.set_device(device, offset, direction)?;
+            pool.thin_pool.set_device(device, direction)?;
             pool.thin_pool.resume()
         }
 
@@ -490,7 +489,7 @@ impl StratPool {
             // to the source backstore's cap device before the mirror can be
             // torn down.
             if let Err(causal_e) =
-                switch_thin_pool(pool, temp_device, old_offset, OffsetDirection::Backwards)
+                switch_thin_pool(pool, temp_device, OffsetDirection::Backwards(old_offset))
             {
                 let e = match migrate::tear_down_raid(pool_uuid) {
                     Ok(()) => causal_e,
@@ -509,7 +508,7 @@ impl StratPool {
             }
             if let Err(causal_e) = migrate::wait_on_sync_completion(pool_uuid) {
                 let e =
-                    match switch_thin_pool(pool, old_device, old_offset, OffsetDirection::Forwards)
+                    match switch_thin_pool(pool, old_device, OffsetDirection::Forwards(old_offset))
                         .and_then(|_| migrate::tear_down_raid(pool_uuid))
                     {
                         Ok(()) => causal_e,
@@ -534,7 +533,7 @@ impl StratPool {
                 error: Box::new(e),
                 level: ActionAvailability::NoPoolChanges,
             };
-            switch_thin_pool(pool, new_device, new_offset, OffsetDirection::Forwards)
+            switch_thin_pool(pool, new_device, OffsetDirection::Forwards(new_offset))
                 .map_err(unavailable)?;
             migrate::tear_down_raid(pool_uuid).map_err(unavailable)?;
 
@@ -1562,15 +1561,9 @@ impl Pool for StratPool {
             Some(_) => Ok(CreateAction::Identity),
             None => {
                 let offset = DEFAULT_CRYPT_DATA_OFFSET_V2;
-                let direction = OffsetDirection::Backwards;
+                let direction = OffsetDirection::Backwards(offset);
                 self.backstore
-                    .prepare_encrypt(
-                        pool_uuid,
-                        &mut self.thin_pool,
-                        offset,
-                        direction,
-                        encryption_info,
-                    )
+                    .prepare_encrypt(pool_uuid, &mut self.thin_pool, direction, encryption_info)
                     .map(CreateAction::Created)
             }
         }
@@ -1649,9 +1642,9 @@ impl Pool for StratPool {
     #[pool_mutating_action("NoRequests")]
     fn finish_decrypt_pool(&mut self, pool_uuid: PoolUuid, name: &Name) -> StratisResult<()> {
         let offset = DEFAULT_CRYPT_DATA_OFFSET_V2;
-        let direction = OffsetDirection::Forwards;
+        let direction = OffsetDirection::Forwards(offset);
         self.backstore
-            .finish_decrypt(pool_uuid, &mut self.thin_pool, offset, direction)?;
+            .finish_decrypt(pool_uuid, &mut self.thin_pool, direction)?;
         self.last_reencrypt = None;
         self.write_metadata(name)?;
         Ok(())

@@ -524,26 +524,32 @@ impl CapDevice {
     /// Shift alloc offset when the cap device has changed.
     fn shift_alloc_offset(
         &mut self,
-        offset: Sectors,
         direction: OffsetDirection,
     ) -> StratisResult<Vec<(Sectors, Sectors)>> {
-        shift_allocation_offset(self.allocs.iter(), |&(start, len)| match direction {
-            OffsetDirection::Forwards => {
-                start.checked_add(offset).map(|s| (s, len)).ok_or_else(|| {
-                    StratisError::Msg(format!(
-                        "Allocation shift would overflow integer, start: {start}, offset: {offset}"
-                    ))
+        match direction {
+            OffsetDirection::Forwards(offset) => {
+                shift_allocation_offset(self.allocs.iter(), |&(start, len)| {
+                    start.checked_add(offset).map(|s| (s, len)).ok_or_else(|| {
+                        StratisError::Msg(format!(
+                            "Allocation shift would overflow integer, start: {start}, offset: {offset}"
+                        ))
+                    })
                 })
             }
-            OffsetDirection::Backwards => start
-                .checked_sub(*offset)
-                .map(|s| (Sectors(s), len))
-                .ok_or_else(|| {
-                    StratisError::Msg(format!(
-                        "Allocation shift would underflow integer, start: {start}, offset: {offset}"
-                    ))
-                }),
-        })
+            OffsetDirection::Backwards(offset) => {
+                shift_allocation_offset(self.allocs.iter(), |&(start, len)| {
+                    start
+                        .checked_sub(*offset)
+                        .map(|s| (Sectors(s), len))
+                        .ok_or_else(|| {
+                            StratisError::Msg(format!(
+                                "Allocation shift would underflow integer, start: {start}, offset: {offset}"
+                            ))
+                        })
+                })
+            }
+            OffsetDirection::None => Ok(self.allocs.clone()),
+        }
     }
 
     fn apply_alloc_offset(&mut self, allocs: Vec<(Sectors, Sectors)>) {
@@ -1644,7 +1650,6 @@ impl Backstore {
         &mut self,
         pool_uuid: PoolUuid,
         thinpool: &mut ThinPool<Self>,
-        offset: Sectors,
         offset_direction: OffsetDirection,
         encryption_info: &InputEncryptionInfo,
     ) -> StratisResult<(u32, (u32, SizedKeyMemory))> {
@@ -1656,21 +1661,20 @@ impl Backstore {
             unencrypted_path: &Path,
             pool_uuid: PoolUuid,
             thinpool: &mut ThinPool<Backstore>,
-            offset: Sectors,
             offset_direction: OffsetDirection,
             encryption_info: &InputEncryptionInfo,
         ) -> StratisResult<(u32, (u32, SizedKeyMemory))> {
             let (sector_size, key_info) =
                 CryptHandle::setup_encrypt(pool_uuid, thinpool, unencrypted_path, encryption_info)?;
 
-            let allocs = backstore.shift_alloc_offset(offset, offset_direction)?;
+            let allocs = backstore.shift_alloc_offset(offset_direction)?;
 
             thinpool.suspend()?;
             let set_device_res = get_devno_from_path(
                 &PathBuf::from(DEVICEMAPPER_PATH)
                     .join(format_crypt_backstore_name(&pool_uuid).to_string()),
             )
-            .and_then(|devno| thinpool.set_device(devno, offset, offset_direction));
+            .and_then(|devno| thinpool.set_device(devno, offset_direction));
             thinpool.resume()?;
             set_device_res?;
 
@@ -1684,7 +1688,6 @@ impl Backstore {
             unencrypted_path.as_path(),
             pool_uuid,
             thinpool,
-            offset,
             offset_direction,
             encryption_info,
         ) {
@@ -1818,16 +1821,15 @@ impl Backstore {
         &mut self,
         pool_uuid: PoolUuid,
         thinpool: &mut ThinPool<Self>,
-        offset: Sectors,
         direction: OffsetDirection,
     ) -> StratisResult<()> {
         thinpool.suspend()?;
         let (dm_name, _) = format_backstore_ids(pool_uuid, CacheRole::Cache);
-        let allocs = self.shift_alloc_offset(offset, direction)?;
+        let allocs = self.shift_alloc_offset(direction)?;
 
         let set_device_res =
             get_devno_from_path(&PathBuf::from(DEVICEMAPPER_PATH).join(dm_name.to_string()))
-                .and_then(|devno| thinpool.set_device(devno, offset, direction));
+                .and_then(|devno| thinpool.set_device(devno, direction));
         thinpool.resume()?;
         set_device_res?;
 
@@ -1897,10 +1899,9 @@ impl Backstore {
     /// Shift the allocations in the backstore by the requested offset in the requested direction.
     pub fn shift_alloc_offset(
         &mut self,
-        offset: Sectors,
         direction: OffsetDirection,
     ) -> StratisResult<Vec<(Sectors, Sectors)>> {
-        self.cap_device.shift_alloc_offset(offset, direction)
+        self.cap_device.shift_alloc_offset(direction)
     }
 
     /// Apply the shifted offset in the requested direction.

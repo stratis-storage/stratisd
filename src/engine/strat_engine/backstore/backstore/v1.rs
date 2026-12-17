@@ -976,7 +976,7 @@ impl Backstore {
             }
         };
 
-        let set_device_res = thinpool.set_device(device, Sectors(0), OffsetDirection::Forwards);
+        let set_device_res = thinpool.set_device(device, OffsetDirection::None);
         let resume_res = thinpool.resume();
         if let Err(e) = set_device_res {
             self.cache_tier = Some(cache_tier);

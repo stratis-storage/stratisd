@@ -374,4 +374,3 @@ workspace = true
 platforms = ["*-unknown-linux-gnu"]
 tier = "2"
 all-features = true
-exclude-crate-paths = [ { name = "libdbus-sys", exclude = "vendor" } ]

@@ -523,10 +523,11 @@ impl From<StratSigblockVersion> for u8 {
 
 #[derive(Clone, Copy)]
 pub enum OffsetDirection {
+    None,
     /// Subtract the offset from the current offset.
-    Backwards,
+    Backwards(Sectors),
     /// Add the offset to the current offset.
-    Forwards,
+    Forwards(Sectors),
 }
 
 /// A way to specify an integrity tag size. It is possible for the specification

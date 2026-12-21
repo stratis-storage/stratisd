@@ -49,3 +49,11 @@ stratisd_proc_macros/Cargo.lock
 # LLVM profiler trace data
 *.profraw
 *.profdata
+
+# Pre-processed files
+dracut/50stratis/module-setup.sh
+dracut/50stratis/stratisd-min.service
+systemd/stratis-fstab-setup-with-network@.service
+systemd/stratis-fstab-setup@.service
+systemd/stratisd-min-postinitrd.service
+systemd/stratisd.service

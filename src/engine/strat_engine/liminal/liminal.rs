@@ -10,10 +10,10 @@ use std::{
     path::PathBuf,
 };
 
-use chrono::{DateTime, Utc};
 use either::Either;
 use libcryptsetup_rs::SafeMemHandle;
 use serde_json::{Map, Value};
+use time::UtcDateTime;
 
 use devicemapper::Sectors;
 
@@ -51,11 +51,7 @@ use crate::{
     stratis::{StratisError, StratisResult},
 };
 
-type MetadataResult = StratisResult<(
-    DateTime<Utc>,
-    PoolSave,
-    Option<Vec<Either<PathBuf, PathBuf>>>,
-)>;
+type MetadataResult = StratisResult<(UtcDateTime, PoolSave, Option<Vec<Either<PathBuf, PathBuf>>>)>;
 
 type PoolSetupResult = Result<(Name, AnyPool), (StratisError, HashMap<DevUuid, Box<LStratisInfo>>)>;
 
@@ -880,7 +876,7 @@ impl LiminalDevices {
             luks_info: StratisResult<Option<PoolEncryptionInfo>>,
             infos: &HashMap<DevUuid, Box<LStratisInfo>>,
             metadata_version: StratisResult<StratSigblockVersion>,
-            meta_res: StratisResult<(DateTime<Utc>, PoolSave)>,
+            meta_res: StratisResult<(UtcDateTime, PoolSave)>,
         ) -> StratisResult<Option<(Name, AnyPool)>> {
             let metadata_version = metadata_version?;
             let (timestamp, metadata) = meta_res?;
@@ -1344,7 +1340,7 @@ fn setup_pool_legacy(
     pool_uuid: PoolUuid,
     luks_info: StratisResult<Option<PoolEncryptionInfo>>,
     infos: &HashMap<DevUuid, Box<LStratisInfo>>,
-    timestamp: DateTime<Utc>,
+    timestamp: UtcDateTime,
     metadata: PoolSave,
     paths_to_wipe: Option<Vec<Either<PathBuf, PathBuf>>>,
 ) -> StratisResult<(Name, AnyPool)> {
@@ -1423,7 +1419,7 @@ fn setup_pool(
     pools: &Table<PoolUuid, AnyPool>,
     pool_uuid: PoolUuid,
     infos: &HashMap<DevUuid, Box<LStratisInfo>>,
-    timestamp: DateTime<Utc>,
+    timestamp: UtcDateTime,
     metadata: PoolSave,
     paths_to_wipe: Option<Vec<PathBuf>>,
     token_slot: TokenUnlockMethod,

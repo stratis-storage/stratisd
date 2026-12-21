@@ -9,10 +9,10 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use chrono::{DateTime, Utc};
 use data_encoding::BASE32_NOPAD;
 use retry::{delay::Fixed, retry_with_index};
 use serde_json::{Map, Value};
+use time::UtcDateTime;
 
 use devicemapper::{
     Bytes, DevId, DmDevice, DmName, DmOptions, DmUuid, Sectors, ThinDev, ThinDevId, ThinPoolDev,
@@ -49,7 +49,7 @@ const TEMP_MNT_POINT_PREFIX: &str = "stratis_mp_";
 #[derive(Debug)]
 pub struct StratFilesystem {
     thin_dev: ThinDev,
-    created: DateTime<Utc>,
+    created: UtcDateTime,
     used: Option<Bytes>,
     size_limit: Option<Sectors>,
     origin: Option<FilesystemUuid>,
@@ -109,7 +109,7 @@ impl StratFilesystem {
             StratFilesystem {
                 used: init_used(&thin_dev),
                 thin_dev,
-                created: Utc::now(),
+                created: UtcDateTime::now(),
                 size_limit,
                 origin: None,
                 merge_scheduled: false,
@@ -245,7 +245,7 @@ impl StratFilesystem {
                 Ok(StratFilesystem {
                     used: init_used(&thin_dev),
                     thin_dev,
-                    created: Utc::now(),
+                    created: UtcDateTime::now(),
                     size_limit: self.size_limit,
                     origin: Some(origin_uuid),
                     merge_scheduled: false,
@@ -383,7 +383,7 @@ impl StratFilesystem {
             uuid,
             thin_id: self.thin_dev.id(),
             size: self.thin_dev.size(),
-            created: self.created.timestamp() as u64,
+            created: self.created.unix_timestamp() as u64,
             fs_size_limit: self.size_limit,
             origin: self.origin,
             merge: self.merge_scheduled,
@@ -466,7 +466,7 @@ impl Filesystem for StratFilesystem {
         self.thin_dev.devnode()
     }
 
-    fn created(&self) -> DateTime<Utc> {
+    fn created(&self) -> UtcDateTime {
         self.created
     }
 

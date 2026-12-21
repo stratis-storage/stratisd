@@ -8,10 +8,10 @@ use std::{
     vec::Vec,
 };
 
-use chrono::{DateTime, Utc};
 use either::Either;
 use itertools::Itertools;
 use serde_json::{Map, Value};
+use time::UtcDateTime;
 
 use devicemapper::{Bytes, Sectors, IEC};
 use libcryptsetup_rs::SafeMemHandle;
@@ -48,7 +48,7 @@ pub struct SimPool {
     enable_overprov: bool,
     encryption_info: Option<EncryptionInfo>,
     integrity_spec: ValidatedIntegritySpec,
-    last_reencrypt: Option<DateTime<Utc>>,
+    last_reencrypt: Option<UtcDateTime>,
 }
 
 #[derive(Debug, Eq, PartialEq, Serialize)]
@@ -1032,7 +1032,7 @@ impl Pool for SimPool {
         _: &Name,
         pool_uuid: PoolUuid,
     ) -> StratisResult<ReencryptedDevice> {
-        self.last_reencrypt = Some(Utc::now());
+        self.last_reencrypt = Some(UtcDateTime::now());
         Ok(ReencryptedDevice(pool_uuid))
     }
 
@@ -1178,7 +1178,7 @@ impl Pool for SimPool {
         Ok(false)
     }
 
-    fn last_reencrypt(&self) -> Option<DateTime<Utc>> {
+    fn last_reencrypt(&self) -> Option<UtcDateTime> {
         self.last_reencrypt
     }
 }

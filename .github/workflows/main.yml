@@ -220,36 +220,31 @@ jobs:
         include:
           - rev: master
     runs-on: ubuntu-24.04
+    container:
+      image: fedora:45  # CURRENT DEVELOPMENT ENVIRONMENT
+      options: --privileged -v /dev:/dev
     steps:
-      - name: Run apt-get update
-        run: sudo apt-get -q update
-      - name: Install dependencies
+      - name: Install dependencies for Fedora
         run: >
-          DEBIAN_FRONTEND=noninteractive
-          sudo apt-get install -y
+          dnf install -y
           asciidoc
           clang
+          cryptsetup-devel
           curl
+          dbus-tools
+          device-mapper-devel
+          device-mapper-persistent-data
           git
-          jq
-          libblkid-dev
-          libcryptsetup-dev
-          libdevmapper-dev
-          libsystemd-dev
-          libudev-dev
+          glibc-static
+          libblkid-devel
           make
-          pip
-          pkg-config
-          thin-provisioning-tools
-          udev
+          ncurses
+          python3-dbus-python-client-gen
+          python3-justbytes
+          python3-psutil
+          systemd-devel
+          systemd-udev
           xfsprogs
-      - name: Install Python dependencies
-        run: >
-          sudo python -m pip install
-          dbus-python
-          dbus-python-client-gen
-          justbytes
-          psutil
       - uses: actions/checkout@v6
         with:
           path: stratisd

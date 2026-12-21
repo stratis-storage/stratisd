@@ -74,6 +74,9 @@ else
   STATIC_CARGO_FLAGS = CARGO_PROFILE_RELEASE_LTO=thin
 endif
 
+TEMPLATE_INS := $(wildcard dracut/*/*.in systemd/*.in)
+GENERATED := $(TEMPLATE_INS:.in=)
+
 MIN_FEATURES = --no-default-features --features engine,min
 NO_IPC_FEATURES = --no-default-features --features engine
 SYSTEMD_FEATURES = --no-default-features --features engine,min,systemd_compat
@@ -119,13 +122,11 @@ build-all-rust: configure stratisd build-min build-utils build-udev-utils strati
 
 .PHONY: configure
 ## Configure via text replacement all things that require it
-configure:
-	d=dracut/50stratis; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd-min.service.in" > "$$d/stratisd-min.service"
-	d=dracut/50stratis; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/module-setup.sh.in" > "$$d/module-setup.sh"
-	d=systemd; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd.service.in" > "$$d/stratisd.service"
-	d=systemd; sed 's|@LIBEXECDIR@|$(LIBEXECDIR)|' "$$d/stratisd-min-postinitrd.service.in" > "$$d/stratisd-min-postinitrd.service"
-	d=systemd; sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' "$$d/stratis-fstab-setup@.service.in" > "$$d/stratis-fstab-setup@.service"
-	d=systemd; sed 's|@UNITEXECDIR@|$(UNITEXECDIR)|' "$$d/stratis-fstab-setup-with-network@.service.in" > "$$d/stratis-fstab-setup-with-network@.service"
+configure: $(GENERATED)
+
+$(GENERATED): %: %.in FORCE
+	sed -e 's|@UNITEXECDIR@|$(UNITEXECDIR)|g' \
+	    -e 's|@LIBEXECDIR@|$(LIBEXECDIR)|g' $< > $@.tmp && mv $@.tmp $@
 
 .PHONY: build-min
 ## Build stratisd-min and stratis-min for early userspace
@@ -572,6 +573,10 @@ yamllint:
 	yamllint --strict .github/workflows/*.yml
 	yamllint --strict .packit.yaml
 	yamllint --strict .yamllint.yaml
+
+.PHONY: FORCE
+## Special target to force other targets to run
+FORCE:
 
 # COLORS
 GREEN  := $(shell tput -Txterm setaf 2)

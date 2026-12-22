@@ -145,7 +145,7 @@ jobs:
       matrix:
         include:
           - task: >-
-              TANG_URL=localhost
+              TANG_URL=http://localhost:80
               make -f Makefile test-clevis-loop-should-fail-root
             components: cargo
     runs-on: ubuntu-24.04

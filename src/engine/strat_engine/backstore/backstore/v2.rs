@@ -1761,6 +1761,7 @@ mod tests {
         strat_engine::{
             backstore::devices::{ProcessedPathInfos, UnownedDevices},
             cmd,
+            crypt::ClevisPin,
             metadata::device_identifiers,
             ns::{unshare_mount_namespace, MemoryFilesystem},
             tests::{crypt, loopbacked, real},
@@ -2003,7 +2004,7 @@ mod tests {
             vec![],
             vec![
                 (None, (
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                 ))
             ]
@@ -2022,7 +2023,7 @@ mod tests {
         assert_matches!(
             backstore.bind_clevis(
                 OptionalTokenSlotInput::None,
-                "tang",
+                &ClevisPin::Tang.to_string(),
                 &json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true})
             ),
             Ok(Some(_))
@@ -2073,7 +2074,7 @@ mod tests {
             let ei = InputEncryptionInfo::new(
                 vec![(None, key_desc.to_owned())],
                 vec![(None, (
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                 ))],
             ).expect("Empty data structure");
@@ -2107,7 +2108,7 @@ mod tests {
 
             if backstore.bind_clevis(
                 OptionalTokenSlotInput::Some(ci_slot),
-                "tang",
+                &ClevisPin::Tang.to_string(),
                 &json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
             ).unwrap().is_some() {
                 panic!(
@@ -2155,7 +2156,7 @@ mod tests {
 
             if backstore.bind_clevis(
                 OptionalTokenSlotInput::Some(10),
-                "tang",
+                &ClevisPin::Tang.to_string(),
                 &json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
             ).unwrap().is_none() {
                 panic!(

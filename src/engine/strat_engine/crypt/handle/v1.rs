@@ -1128,7 +1128,7 @@ mod tests {
                     CLEVIS_LUKS_TOKEN_ID, DEFAULT_CRYPT_KEYSLOTS_SIZE,
                     DEFAULT_CRYPT_METADATA_SIZE_V1, LUKS2_TOKEN_ID, STRATIS_MEK_SIZE,
                 },
-                shared::acquire_crypt_device,
+                shared::{acquire_crypt_device, ClevisPin},
             },
             ns::{unshare_mount_namespace, MemoryFilesystem},
             tests::{crypt, loopbacked, real},
@@ -1464,7 +1464,7 @@ mod tests {
                 InputEncryptionInfo::new_legacy(
                     Some(key_desc.clone()),
                     Some((
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                     )),
                 ).as_ref().expect("Passed in key description and Clevis info"),
@@ -1540,7 +1540,7 @@ mod tests {
             DevUuid::new_v4(),
             pool_name,
             InputEncryptionInfo::new_legacy(None, Some((
-                "tang".to_string(),
+                ClevisPin::Tang.to_string(),
                 json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
             ))).as_ref().expect("Passed in Clevis config"),
             None,
@@ -1598,7 +1598,7 @@ mod tests {
             InputEncryptionInfo::new_legacy(
                 None,
                 Some((
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({"url": env::var("TANG_URL").expect("TANG_URL env var required")}),
                 ))
             )
@@ -1615,7 +1615,7 @@ mod tests {
             InputEncryptionInfo::new_legacy(
                 None,
                 Some((
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                 )),
             )
@@ -1654,8 +1654,8 @@ mod tests {
             InputEncryptionInfo::new_legacy(
                 None,
                 Some((
-                    "sss".to_string(),
-                    json!({"t": 1, "pins": {"tang": {"url": env::var("TANG_URL").expect("TANG_URL env var required")}, "tpm2": {}}}),
+                    ClevisPin::Sss.to_string(),
+                    json!({"t": 1, "pins": {(ClevisPin::Tang.to_string()): {"url": env::var("TANG_URL").expect("TANG_URL env var required")}, (ClevisPin::Tpm2.to_string()): {}}}),
                 )),
             )
             .as_ref()
@@ -1671,13 +1671,13 @@ mod tests {
             InputEncryptionInfo::new_legacy(
                 None,
                 Some((
-                    "sss".to_string(),
+                    ClevisPin::Sss.to_string(),
                     json!({
                         "t": 1,
                         "stratis:tang:trust_url": true,
                         "pins": {
-                            "tang": {"url": env::var("TANG_URL").expect("TANG_URL env var required")},
-                            "tpm2": {}
+                            (ClevisPin::Tang.to_string()): {"url": env::var("TANG_URL").expect("TANG_URL env var required")},
+                            (ClevisPin::Tpm2.to_string()): {}
                         }
                     }),
                 )),

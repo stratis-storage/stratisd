@@ -1150,6 +1150,7 @@ mod tests {
     use crate::engine::strat_engine::{
         backstore::devices::{ProcessedPathInfos, UnownedDevices},
         cmd,
+        crypt::ClevisPin,
         metadata::device_identifiers,
         ns::{unshare_mount_namespace, MemoryFilesystem},
         tests::{crypt, loopbacked, real},
@@ -1398,7 +1399,7 @@ mod tests {
             get_devices(paths).unwrap(),
             MDADataSize::default(),
             InputEncryptionInfo::new_legacy(None, Some((
-                "tang".to_string(),
+                ClevisPin::Tang.to_string(),
                 json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
             ))).as_ref()
         )
@@ -1407,7 +1408,7 @@ mod tests {
 
         assert_matches!(
             backstore.bind_clevis(
-                "tang",
+                &ClevisPin::Tang.to_string(),
                 &json!({"url": env::var("TANG_URL").expect("TANG_URL env var required")})
             ),
             Ok(false)
@@ -1415,7 +1416,7 @@ mod tests {
 
         assert_matches!(
             backstore.bind_clevis(
-                "tang",
+                &ClevisPin::Tang.to_string(),
                 &json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true})
             ),
             Ok(false)
@@ -1473,7 +1474,7 @@ mod tests {
                 InputEncryptionInfo::new_legacy(
                     Some(key_desc.clone()),
                     Some((
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                     )),
                 ).as_ref(),
@@ -1481,7 +1482,7 @@ mod tests {
             cmd::udev_settle().unwrap();
 
             if backstore.bind_clevis(
-                "tang",
+                &ClevisPin::Tang.to_string(),
                 &json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
             ).unwrap() {
                 panic!(
@@ -1516,7 +1517,7 @@ mod tests {
             invariant(&backstore);
 
             if !backstore.bind_clevis(
-                "tang",
+                &ClevisPin::Tang.to_string(),
                 &json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
             ).unwrap() {
                 panic!(

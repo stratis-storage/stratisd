@@ -1004,7 +1004,7 @@ mod tests {
         strat_engine::{
             crypt::{
                 consts::{DEFAULT_CRYPT_KEYSLOTS_SIZE, DEFAULT_CRYPT_METADATA_SIZE_V2},
-                shared::acquire_crypt_device,
+                shared::{acquire_crypt_device, ClevisPin},
             },
             ns::{unshare_mount_namespace, MemoryFilesystem},
             tests::{crypt, loopbacked, real},
@@ -1212,7 +1212,7 @@ mod tests {
                 (
                     Some(1),
                     (
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                     ),
                 )
@@ -1285,7 +1285,7 @@ mod tests {
             vec![],
             vec![
                 (Some(0), (
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                 ))
             ]
@@ -1345,7 +1345,7 @@ mod tests {
             vec![(
                 Some(0),
                 (
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({"url": env::var("TANG_URL").expect("TANG_URL env var required")}),
                 ),
             )],
@@ -1360,7 +1360,7 @@ mod tests {
             vec![(
                 Some(0),
                 (
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({
                         "stratis:tang:trust_url": true,
                         "url": env::var("TANG_URL").expect("TANG_URL env var required"),
@@ -1399,8 +1399,8 @@ mod tests {
                 (
                     Some(0),
                     (
-                        "sss".to_string(),
-                        json!({"t": 1, "pins": {"tang": {"url": env::var("TANG_URL").expect("TANG_URL env var required")}, "tpm2": {}}}),
+                        ClevisPin::Sss.to_string(),
+                        json!({"t": 1, "pins": {(ClevisPin::Tang.to_string()): {"url": env::var("TANG_URL").expect("TANG_URL env var required")}, (ClevisPin::Tpm2.to_string()): {}}}),
                     ),
                 )
             ]
@@ -1415,13 +1415,13 @@ mod tests {
                 (
                     Some(0),
                     (
-                        "sss".to_string(),
+                        ClevisPin::Sss.to_string(),
                         json!({
                             "t": 1,
                             "stratis:tang:trust_url": true,
                             "pins": {
-                                "tang": {"url": env::var("TANG_URL").expect("TANG_URL env var required")},
-                                "tpm2": {}
+                                (ClevisPin::Tang.to_string()): {"url": env::var("TANG_URL").expect("TANG_URL env var required")},
+                                (ClevisPin::Tpm2.to_string()): {}
                             }
                         }),
                     ),

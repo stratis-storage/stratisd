@@ -1533,6 +1533,7 @@ mod tests {
     use crate::engine::{
         strat_engine::{
             cmd::udev_settle,
+            crypt::ClevisPin,
             pool::AnyPool,
             tests::{crypt, loopbacked, real},
             thinpool::ThinPoolStatusDigest,
@@ -2103,7 +2104,7 @@ mod tests {
                 InputEncryptionInfo::new(
                     vec![],
                     vec![(Some(0), (
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                     ))],
                 ).unwrap().as_ref(),
@@ -2120,7 +2121,7 @@ mod tests {
                     .bind_clevis(
                         &name,
                         OptionalTokenSlotInput::None,
-                        "tang",
+                        &ClevisPin::Tang.to_string(),
                         &json!({
                             "url": env::var("TANG_URL").expect("TANG_URL env var required"),
                             "stratis:tang:trust_url": true,
@@ -2158,7 +2159,7 @@ mod tests {
                     .bind_clevis(
                         &name,
                         OptionalTokenSlotInput::None,
-                        "tang",
+                        &ClevisPin::Tang.to_string(),
                         &json!({
                             "url": env::var("TANG_URL").expect("TANG_URL env var required"),
                             "stratis:tang:trust_url": true,
@@ -2181,7 +2182,7 @@ mod tests {
                 InputEncryptionInfo::new(
                     vec![(Some(0), key_desc.to_owned())],
                     vec![(Some(1), (
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({"url": env::var("TANG_URL").expect("TANG_URL env var required"), "stratis:tang:trust_url": true}),
                     ))],
                 )
@@ -2203,7 +2204,7 @@ mod tests {
                     handle_both.bind_clevis(
                         &name,
                         OptionalTokenSlotInput::Some(1),
-                        "tang",
+                        &ClevisPin::Tang.to_string(),
                         &json!({
                             "url": env::var("TANG_URL").expect("TANG_URL env var required"),
                             "stratis:tang:trust_url": true,
@@ -2512,7 +2513,7 @@ mod tests {
                         vec![(
                             None,
                             (
-                                "tang".to_string(),
+                                ClevisPin::Tang.to_string(),
                                 json!({
                                     "url": env::var("TANG_URL").expect("TANG_URL env var required"),
                                     "stratis:tang:trust_url": true,
@@ -2583,7 +2584,7 @@ mod tests {
                     vec![(
                         None,
                         (
-                            "tang".to_string(),
+                            ClevisPin::Tang.to_string(),
                             json!({
                                 "url": env::var("TANG_URL").expect("TANG_URL env var required"),
                                 "stratis:tang:trust_url": true,
@@ -2658,7 +2659,7 @@ mod tests {
                     vec![(
                         None,
                         (
-                            "tang".to_string(),
+                            ClevisPin::Tang.to_string(),
                             json!({
                                 "url": env::var("TANG_URL").expect("TANG_URL env var required"),
                                 "stratis:tang:trust_url": true,

@@ -19,3 +19,6 @@ pub use self::{
         set_up_crypt_logging,
     },
 };
+
+#[cfg(test)]
+pub use self::shared::ClevisPin;

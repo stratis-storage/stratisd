@@ -2165,7 +2165,7 @@ mod tests {
                         }),
                     )
                     .unwrap();
-                matches!(
+                assert_matches!(
                     handle_keyring_only.bind_keyring(&name, OptionalTokenSlotInput::None, key_desc),
                     Ok(CreateAction::Identity)
                 );
@@ -2199,7 +2199,7 @@ mod tests {
 
                 assert!(handle_both.unbind_keyring(&name, Some(1)).is_err());
                 assert!(handle_both.unbind_clevis(&name, Some(0)).is_err());
-                matches!(
+                assert_matches!(
                     handle_both.bind_clevis(
                         &name,
                         OptionalTokenSlotInput::Some(1),
@@ -2211,11 +2211,11 @@ mod tests {
                     ),
                     Ok(CreateAction::Identity)
                 );
-                matches!(
+                assert_matches!(
                     handle_both.bind_keyring(&name, OptionalTokenSlotInput::Some(0), key_desc),
                     Ok(CreateAction::Identity)
                 );
-                matches!(
+                assert_matches!(
                     handle_both.bind_keyring(&name, OptionalTokenSlotInput::Some(2), key_desc,),
                     Ok(CreateAction::Created(_))
                 );

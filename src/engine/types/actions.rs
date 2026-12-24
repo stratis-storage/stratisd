@@ -18,9 +18,11 @@ use crate::engine::{
 };
 
 /// Return value indicating key operation
+#[derive(Debug)]
 pub struct Key;
 
 /// Return value indicating clevis operation
+#[derive(Debug)]
 pub struct Clevis;
 
 /// Return value indicating an encrypt operation on the pool

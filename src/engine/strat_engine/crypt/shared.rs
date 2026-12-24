@@ -315,37 +315,61 @@ fn tang_dispatch(json: &Value) -> StratisResult<Value> {
         StratisError::Msg("Expected a string for value of clevis.tang.url".to_string())
     })?;
 
-    let keys = object
-        .get("adv")
-        .and_then(|adv| adv.get("keys"))
-        .and_then(|keys| keys.as_array())
-        .ok_or_else(|| {
-            StratisError::Msg("Expected an array for value of clevis.tang.adv.keys".to_string())
-        })?;
-    let mut key = keys
-        .iter()
-        .find(|&obj| obj.get("key_ops") == Some(&Value::Array(vec![Value::from("verify")])))
-        .cloned()
-        .ok_or_else(|| {
-            StratisError::Msg("Verification key not found in clevis metadata".to_string())
-        })?;
+    // Tang bindings created against a Tang server that supports the tang_pub
+    // feature (Clevis >= 25, Tang >= 17) do not embed the advertisement in
+    // the JWE. In that case the thumbprint of the exchange key that the
+    // binding is pinned to is read from the "kid" field of the JWE
+    // protected header; no signing key thumbprint is stored. A corrupted
+    // advertisement is still rejected: the fallback applies only when the
+    // "adv" member is absent altogether.
+    let thp = match object.get("adv") {
+        Some(adv) => {
+            let keys = adv
+                .get("keys")
+                .and_then(|keys| keys.as_array())
+                .ok_or_else(|| {
+                    StratisError::Msg(
+                        "Expected an array for value of clevis.tang.adv.keys".to_string(),
+                    )
+                })?;
+            let mut key = keys
+                .iter()
+                .find(|&obj| obj.get("key_ops") == Some(&Value::Array(vec![Value::from("verify")])))
+                .cloned()
+                .ok_or_else(|| {
+                    StratisError::Msg("Verification key not found in clevis metadata".to_string())
+                })?;
 
-    let map = if let Some(m) = key.as_object_mut() {
-        m
-    } else {
-        return Err(StratisError::Msg(
-            "Key value is not in JSON object format".to_string(),
-        ));
+            let map = if let Some(m) = key.as_object_mut() {
+                m
+            } else {
+                return Err(StratisError::Msg(
+                    "Key value is not in JSON object format".to_string(),
+                ));
+            };
+            map.remove("key_ops");
+            map.remove("alg");
+
+            let thp = key.to_string();
+            let mut hasher = Sha256::new();
+            hasher.update(thp.as_bytes());
+            let array = hasher.finalize();
+
+            BASE64URL_NOPAD.encode(array.as_slice())
+        }
+        None => json
+            .get("kid")
+            .and_then(|kid| kid.as_str())
+            .filter(|kid| !kid.is_empty())
+            .ok_or_else(|| {
+                StratisError::Msg(
+                    "Expected an array for value of clevis.tang.adv.keys or a string for \
+                     value of kid"
+                        .to_string(),
+                )
+            })?
+            .to_owned(),
     };
-    map.remove("key_ops");
-    map.remove("alg");
-
-    let thp = key.to_string();
-    let mut hasher = Sha256::new();
-    hasher.update(thp.as_bytes());
-    let array = hasher.finalize();
-
-    let thp = BASE64URL_NOPAD.encode(array.as_slice());
 
     Ok(json!({"url": url.to_owned(), "thp": thp}))
 }
@@ -1244,6 +1268,204 @@ pub fn handle_do_reencrypt(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_tang_dispatch_adv() {
+        // Pre-tang_pub format Clevis tang binding, with the advertisement
+        // embedded in the JWE protected header.
+        assert_matches!(
+            tang_dispatch(&json!({
+                "clevis": {
+                    "pin": "tang",
+                    "tang": {
+                        "url": "http://localhost",
+                        "adv": {
+                            "keys": [
+                                {
+                                    "alg": "ES512",
+                                    "crv": "P-521",
+                                    "key_ops": ["verify"],
+                                    "kty": "EC",
+                                    "x": "x",
+                                    "y": "y"
+                                }
+                            ]
+                        }
+                    }
+                }
+            })),
+            Ok(v) if v == json!({
+                "url": "http://localhost",
+                "thp": "Ei20ZQRsQNOiZPe-XRWvrDDXiUb9C5lFHxKwqDa_rIM"
+            })
+        );
+    }
+
+    #[test]
+    fn test_tang_dispatch_no_adv() {
+        // tang_pub format Clevis tang binding: no stored advertisement, the
+        // exchange key thumbprint is in the "kid" field of the JWE protected
+        // header.
+        assert_matches!(
+            tang_dispatch(&json!({
+                "kid": "s1Vh8PSyswsMmUDTmSNbbqzi9k5OfpXL5wtcywTryTs",
+                "clevis": {
+                    "pin": "tang",
+                    "tang": {
+                        "url": "http://localhost"
+                    }
+                }
+            })),
+            Ok(v) if v == json!({
+                "url": "http://localhost",
+                "thp": "s1Vh8PSyswsMmUDTmSNbbqzi9k5OfpXL5wtcywTryTs"
+            })
+        );
+    }
+
+    #[test]
+    fn test_tang_dispatch_no_adv_no_kid() {
+        assert_matches!(
+            tang_dispatch(&json!({
+                "clevis": {
+                    "pin": "tang",
+                    "tang": {
+                        "url": "http://localhost"
+                    }
+                }
+            })),
+            Err(StratisError::Msg(ref m))
+                if m == "Expected an array for value of clevis.tang.adv.keys \
+                   or a string for value of kid"
+        );
+
+        // An empty kid is rejected like a missing one.
+        assert_matches!(
+            tang_dispatch(&json!({
+                "kid": "",
+                "clevis": {
+                    "pin": "tang",
+                    "tang": {
+                        "url": "http://localhost"
+                    }
+                }
+            })),
+            Err(StratisError::Msg(ref m))
+                if m == "Expected an array for value of clevis.tang.adv.keys \
+                   or a string for value of kid"
+        );
+    }
+
+    #[test]
+    fn test_tang_dispatch_malformed_adv() {
+        // A corrupted advertisement is rejected, not silently replaced by
+        // the kid fallback.
+        assert_matches!(
+            tang_dispatch(&json!({
+                "kid": "s1Vh8PSyswsMmUDTmSNbbqzi9k5OfpXL5wtcywTryTs",
+                "clevis": {
+                    "pin": "tang",
+                    "tang": {
+                        "url": "http://localhost",
+                        "adv": {"keys": 4}
+                    }
+                }
+            })),
+            Err(StratisError::Msg(ref m))
+                if m == "Expected an array for value of clevis.tang.adv.keys"
+        );
+    }
+
+    #[test]
+    fn test_tang_dispatch_adv_precedence() {
+        // When both the advertisement and the kid are present, the
+        // signing-key thumbprint derived from the advertisement wins.
+        assert_matches!(
+            tang_dispatch(&json!({
+                "kid": "s1Vh8PSyswsMmUDTmSNbbqzi9k5OfpXL5wtcywTryTs",
+                "clevis": {
+                    "pin": "tang",
+                    "tang": {
+                        "url": "http://localhost",
+                        "adv": {
+                            "keys": [
+                                {
+                                    "alg": "ES512",
+                                    "crv": "P-521",
+                                    "key_ops": ["verify"],
+                                    "kty": "EC",
+                                    "x": "x",
+                                    "y": "y"
+                                }
+                            ]
+                        }
+                    }
+                }
+            })),
+            Ok(v) if v == json!({
+                "url": "http://localhost",
+                "thp": "Ei20ZQRsQNOiZPe-XRWvrDDXiUb9C5lFHxKwqDa_rIM"
+            })
+        );
+    }
+
+    #[test]
+    fn test_sss_dispatch_no_adv() {
+        // An SSS token wrapping a tang_pub format tang binding.
+        let tang_header = json!({
+            "kid": "s1Vh8PSyswsMmUDTmSNbbqzi9k5OfpXL5wtcywTryTs",
+            "clevis": {
+                "pin": "tang",
+                "tang": {
+                    "url": "http://localhost"
+                }
+            }
+        });
+        let tang_protected = BASE64URL_NOPAD.encode(
+            serde_json::to_string(&tang_header)
+                .expect("valid JSON")
+                .as_bytes(),
+        );
+
+        let sss_header = json!({
+            "clevis": {
+                "pin": "sss",
+                "sss": {
+                    "t": 1,
+                    "jwe": [format!("{tang_protected}.")]
+                }
+            }
+        });
+        let sss_protected = BASE64URL_NOPAD.encode(
+            serde_json::to_string(&sss_header)
+                .expect("valid JSON")
+                .as_bytes(),
+        );
+
+        let token = json!({
+            "type": "clevis",
+            "jwe": {
+                "protected": sss_protected
+            }
+        });
+
+        assert_matches!(
+            clevis_info_from_json(&token),
+            Ok((pin, config))
+                if pin == "sss"
+                    && config == json!({
+                        "t": 1,
+                        "pins": {
+                            "tang": [
+                                {
+                                    "url": "http://localhost",
+                                    "thp": "s1Vh8PSyswsMmUDTmSNbbqzi9k5OfpXL5wtcywTryTs"
+                                }
+                            ]
+                        }
+                    })
+        );
+    }
 
     #[test]
     fn test_missing_thp_1() {

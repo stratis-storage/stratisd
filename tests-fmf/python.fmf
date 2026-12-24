@@ -14,7 +14,7 @@ require:
   - python3-tenacity
 
 environment:
-  TANG_URL: localhost
+  TANG_URL: http://localhost:80
   RUST_LOG: stratisd=debug
   STRATISD: /usr/libexec/stratisd
   STRATIS_DUMPMETADATA: /usr/bin/stratis-dumpmetadata

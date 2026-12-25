@@ -899,16 +899,15 @@ impl Pool for SimPool {
         user_info: Option<&str>,
     ) -> StratisResult<RenameAction<DevUuid>> {
         user_info.map(validate_name).transpose()?;
-        Ok(self.get_mut_blockdev_internal(uuid).map_or_else(
-            || RenameAction::NoSource,
-            |(_, b)| {
+        Ok(self
+            .get_mut_blockdev_internal(uuid)
+            .map_or(RenameAction::NoSource, |(_, b)| {
                 if b.set_user_info(user_info) {
                     RenameAction::Renamed(uuid)
                 } else {
                     RenameAction::Identity
                 }
-            },
-        ))
+            }))
     }
 
     fn has_cache(&self) -> bool {

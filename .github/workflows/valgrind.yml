@@ -20,7 +20,7 @@ jobs:
           - task: make -f Makefile test-valgrind
             components: cargo
           - task: >-
-              TANG_URL=localhost
+              TANG_URL=http://localhost:80
               make -f Makefile test-clevis-loop-should-fail-valgrind
             components: cargo
     runs-on: ubuntu-24.04

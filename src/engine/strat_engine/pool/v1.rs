@@ -1602,6 +1602,7 @@ mod tests {
     use crate::engine::{
         strat_engine::{
             cmd::udev_settle,
+            crypt::ClevisPin,
             pool::AnyPool,
             tests::{crypt, loopbacked, real},
             thinpool::ThinPoolStatusDigest,
@@ -2282,7 +2283,7 @@ mod tests {
                     vec![(
                         Some(CLEVIS_LUKS_TOKEN_ID),
                         (
-                            "tang".to_string(),
+                            ClevisPin::Tang.to_string(),
                             json!({
                                 "url": env::var("TANG_URL").expect("TANG_URL env var required"),
                                 "stratis:tang:trust_url": true,

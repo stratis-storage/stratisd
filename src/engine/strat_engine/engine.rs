@@ -987,7 +987,7 @@ mod test {
         engine::Pool,
         strat_engine::{
             cmd,
-            crypt::crypt_metadata_size,
+            crypt::{crypt_metadata_size, ClevisPin},
             ns::unshare_mount_namespace,
             tests::{crypt, loopbacked, real, FailDevice},
         },
@@ -1247,7 +1247,7 @@ mod test {
                 InputEncryptionInfo::new_legacy(
                     None,
                     Some((
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({
                             "url": tang_url,
                             "stratis:tang:trust_url": true
@@ -1363,7 +1363,7 @@ mod test {
                 InputEncryptionInfo::new_legacy(
                     Some(key_desc.to_owned()),
                     Some((
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({
                             "url": tang_url,
                             "stratis:tang:trust_url": true
@@ -1427,7 +1427,7 @@ mod test {
                     pool.bind_clevis(
                         &Name::new(name.to_string()),
                         OptionalTokenSlotInput::Legacy,
-                        "tang",
+                        &ClevisPin::Tang.to_string(),
                         &json!({
                             "url": tang_url,
                             "stratis:tang:trust_url": true
@@ -1478,7 +1478,7 @@ mod test {
             InputEncryptionInfo::new_legacy(
                 None,
                 Some((
-                    "tang".to_string(),
+                    ClevisPin::Tang.to_string(),
                     json!({
                         "url": tang_url,
                         "stratis:tang:trust_url": true
@@ -1534,7 +1534,7 @@ mod test {
                 InputEncryptionInfo::new_legacy(
                     Some(key_desc.to_owned()),
                     Some((
-                        "tang".to_string(),
+                        ClevisPin::Tang.to_string(),
                         json!({
                             "url": tang_url,
                             "stratis:tang:trust_url": true

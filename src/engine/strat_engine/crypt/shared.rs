@@ -9,6 +9,7 @@ use std::{
     mem::forget,
     path::{Path, PathBuf},
     slice::from_raw_parts_mut,
+    str::FromStr,
     sync::{Mutex, OnceLock},
 };
 
@@ -16,6 +17,7 @@ use data_encoding::BASE64URL_NOPAD;
 use either::Either;
 use serde_json::{Map, Value};
 use sha2::{Digest, Sha256};
+use strum_macros::{Display, EnumString};
 use tempfile::TempDir;
 
 use devicemapper::{DevId, DmName, DmOptions, Sectors, SECTOR_SIZE};
@@ -51,6 +53,19 @@ use crate::{
     },
     stratis::{StratisError, StratisResult},
 };
+
+/// The pins supported by Clevis for binding and unlocking devices.
+#[derive(Debug, Clone, PartialEq, Eq, Display, EnumString)]
+pub enum ClevisPin {
+    #[strum(serialize = "tang")]
+    Tang,
+    #[strum(serialize = "tpm2")]
+    Tpm2,
+    #[strum(serialize = "sss")]
+    Sss,
+    #[strum(default, to_string = "{0}")]
+    Other(String),
+}
 
 static CLEVIS_ERROR: OnceLock<Mutex<Option<StratisError>>> = OnceLock::new();
 
@@ -217,7 +232,7 @@ pub fn clevis_info_from_json(json: &Value) -> StratisResult<(String, Value)> {
 /// or all Tang configs in the nested sss config have thumbprints or
 /// advertisements.
 fn all_tang_configs_have_url_trust_info(
-    pin: &str,
+    pin: &ClevisPin,
     clevis_config: &Value,
     recursion_limit: u64,
 ) -> StratisResult<bool> {
@@ -227,47 +242,47 @@ fn all_tang_configs_have_url_trust_info(
         ));
     }
 
-    if pin == "tang" {
-        if let Some(obj) = clevis_config.as_object() {
-            Ok(obj
-                .get("thp")
-                .map(|val| val.as_str().is_some())
-                .or_else(|| {
-                    obj.get("adv")
-                        .map(|val| val.as_str().is_some() || val.as_object().is_some())
-                })
-                .unwrap_or(false))
-        } else {
-            Err(StratisError::Msg(format!(
-                "configuration for Clevis is is not in JSON object format: {clevis_config}"
-            )))
+    match pin {
+        ClevisPin::Tang => {
+            if let Some(obj) = clevis_config.as_object() {
+                Ok(obj
+                    .get("thp")
+                    .map(|val| val.as_str().is_some())
+                    .or_else(|| {
+                        obj.get("adv")
+                            .map(|val| val.as_str().is_some() || val.as_object().is_some())
+                    })
+                    .unwrap_or(false))
+            } else {
+                Err(StratisError::Msg(format!(
+                    "configuration for Clevis is is not in JSON object format: {clevis_config}"
+                )))
+            }
         }
-    } else if pin == "sss" {
-        if let Some(obj) = clevis_config.as_object() {
-            if let Some(obj) = obj.get("pins").and_then(|val| val.as_object()) {
-                obj.iter().try_fold(true, |b, (pin, config)| {
-                    Ok(
-                        b && all_tang_configs_have_url_trust_info(
-                            pin,
+        ClevisPin::Sss => {
+            if let Some(obj) = clevis_config.as_object() {
+                if let Some(obj) = obj.get("pins").and_then(|val| val.as_object()) {
+                    obj.iter().try_fold(true, |b, (pin, config)| {
+                        let pin = ClevisPin::from_str(pin).expect("infallible");
+                        Ok(b && all_tang_configs_have_url_trust_info(
+                            &pin,
                             config,
                             recursion_limit - 1,
-                        )?,
-                    )
-                })
+                        )?)
+                    })
+                } else {
+                    Err(StratisError::Msg(
+                        "Unexpected format for Clevis config".to_string(),
+                    ))
+                }
             } else {
-                Err(StratisError::Msg(
-                    "Unexpected format for Clevis config".to_string(),
-                ))
+                Err(StratisError::Msg(format!(
+                    "configuration for Clevis is is not in JSON object format: {clevis_config}"
+                )))
             }
-        } else {
-            Err(StratisError::Msg(format!(
-                "configuration for Clevis is is not in JSON object format: {clevis_config}"
-            )))
         }
-    } else if pin == "tpm2" {
-        Ok(true)
-    } else {
-        Err(StratisError::Msg(format!("Unrecognized pin {pin}")))
+        ClevisPin::Tpm2 => Ok(true),
+        ClevisPin::Other(_) => Err(StratisError::Msg(format!("Unrecognized pin {pin}"))),
     }
 }
 
@@ -277,9 +292,13 @@ fn all_tang_configs_have_url_trust_info(
 /// The only value to be returned is whether or not the bind command should be
 /// passed the argument yes.
 pub(super) fn interpret_clevis_config(pin: &str, clevis_config: &mut Value) -> StratisResult<bool> {
+    let pin = ClevisPin::from_str(pin).expect("infallible");
+    if let ClevisPin::Other(_) = pin {
+        return Err(StratisError::Msg(format!("Unrecognized pin {pin}")));
+    }
     let all_tang_has_trust_info =
-        all_tang_configs_have_url_trust_info(pin, clevis_config, CLEVIS_RECURSION_LIMIT)?;
-    let yes = if pin == "tang" || pin == "sss" {
+        all_tang_configs_have_url_trust_info(&pin, clevis_config, CLEVIS_RECURSION_LIMIT)?;
+    let yes = if pin == ClevisPin::Tang || pin == ClevisPin::Sss {
         if let Some(map) = clevis_config.as_object_mut() {
             map.remove(CLEVIS_TANG_TRUST_URL)
                 .and_then(|v| v.as_bool())
@@ -306,7 +325,7 @@ pub(super) fn interpret_clevis_config(pin: &str, clevis_config: &mut Value) -> S
 fn tang_dispatch(json: &Value) -> StratisResult<Value> {
     let object = json
         .get("clevis")
-        .and_then(|map| map.get("tang"))
+        .and_then(|map| map.get(ClevisPin::Tang.to_string()))
         .and_then(|val| val.as_object())
         .ok_or_else(|| {
             StratisError::Msg("Expected an object for value of clevis.tang".to_string())
@@ -360,7 +379,7 @@ fn sss_dispatch(json: &Value, recursion_limit: u64) -> StratisResult<Value> {
 
     let object = json
         .get("clevis")
-        .and_then(|map| map.get("sss"))
+        .and_then(|map| map.get(ClevisPin::Sss.to_string()))
         .and_then(|val| val.as_object())
         .ok_or_else(|| {
             StratisError::Msg("Expected an object for value of clevis.sss".to_string())
@@ -430,13 +449,16 @@ fn pin_dispatch(decoded_jwe: &Value, recursion_limit: u64) -> StratisResult<(Str
         .ok_or_else(|| {
             StratisError::Msg("Key .clevis.pin not found in clevis JSON token".to_string())
         })?;
-    match pin_value.as_str() {
-        Some("tang") => tang_dispatch(decoded_jwe).map(|val| ("tang".to_owned(), val)),
-        Some("sss") => {
-            sss_dispatch(decoded_jwe, recursion_limit).map(|val| ("sss".to_owned(), val))
+    let pin = pin_value.as_str().ok_or_else(|| {
+        StratisError::Msg("Unsupported clevis pin: pin value was not a string".to_string())
+    })?;
+    match ClevisPin::from_str(pin).expect("infallible") {
+        ClevisPin::Tang => tang_dispatch(decoded_jwe).map(|val| (ClevisPin::Tang.to_string(), val)),
+        ClevisPin::Sss => {
+            sss_dispatch(decoded_jwe, recursion_limit).map(|val| (ClevisPin::Sss.to_string(), val))
         }
-        Some("tpm2") => Ok(("tpm2".to_owned(), json!({}))),
-        _ => Err(StratisError::Msg("Unsupported clevis pin".to_string())),
+        ClevisPin::Tpm2 => Ok((ClevisPin::Tpm2.to_string(), json!({}))),
+        ClevisPin::Other(pin) => Err(StratisError::Msg(format!("Unsupported clevis pin {pin}"))),
     }
 }
 
@@ -1248,7 +1270,11 @@ mod tests {
     #[test]
     fn test_missing_thp_1() {
         assert_matches!(
-            all_tang_configs_have_url_trust_info("tang", &json!({"url": "https://aurl"}), 12),
+            all_tang_configs_have_url_trust_info(
+                &ClevisPin::Tang,
+                &json!({"url": "https://aurl"}),
+                12
+            ),
             Ok(false)
         )
     }
@@ -1257,8 +1283,8 @@ mod tests {
     fn test_missing_thp_2() {
         assert_matches!(
             all_tang_configs_have_url_trust_info(
-                "sss",
-                &json!({"t": 1, "pins": {"tang": {"url": "https://myurl"}, "tpm2": {}}}),
+                &ClevisPin::Sss,
+                &json!({"t": 1, "pins": {(ClevisPin::Tang.to_string()): {"url": "https://myurl"}, (ClevisPin::Tpm2.to_string()): {}}}),
                 12
             ),
             Ok(false)
@@ -1269,8 +1295,8 @@ mod tests {
     fn test_present_adv_1() {
         assert_matches!(
             all_tang_configs_have_url_trust_info(
-                "sss",
-                &json!({"t": 1, "pins": {"tang": {"url": "https://myurl", "adv": "file"}, "tang": {"url": "https://junk", "thp": "abc"}}}),
+                &ClevisPin::Sss,
+                &json!({"t": 1, "pins": {(ClevisPin::Tang.to_string()): {"url": "https://myurl", "adv": "file"}, (ClevisPin::Tang.to_string()): {"url": "https://junk", "thp": "abc"}}}),
                 12
             ),
             Ok(true)
@@ -1281,18 +1307,30 @@ mod tests {
     fn test_present_no_check() {
         assert_matches!(
             all_tang_configs_have_url_trust_info(
-                "sss",
+                &ClevisPin::Sss,
                 &json!({
                     "t": 1,
                     "stratis:tang:trust_url": true,
                     "pins": {
-                        "tang": {"url": "https://myurl"},
-                        "tpm2": {}
+                        (ClevisPin::Tang.to_string()): {"url": "https://myurl"},
+                        (ClevisPin::Tpm2.to_string()): {}
                     }
                 }),
                 12
             ),
             Ok(false)
+        )
+    }
+
+    #[test]
+    fn test_bogus_pin() {
+        assert_matches!(
+            all_tang_configs_have_url_trust_info(
+                &ClevisPin::from_str("bogus").expect("infallible"),
+                &json!({"url": "https://aurl"}),
+                12
+            ),
+            Err(_)
         )
     }
 }

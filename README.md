@@ -112,9 +112,9 @@ $ make test
 For a description of the unsafe unit tests, necessary setup steps, and how to
 run them, see [`README_tests.md`](README_tests.md).
 
-##### Test that interact with stratisd via the D-Bus
-For a description of the D-Bus-based tests see
-[`tests/client-dbus/README.rst`](tests/client-dbus/README.rst).
+##### Tests that interact with stratisd via D-Bus
+See the [D-Bus test modules](tests/client-dbus/tests) and the corresponding
+[test targets](tests/client-dbus/Makefile).
 
 ## Licensing
 
